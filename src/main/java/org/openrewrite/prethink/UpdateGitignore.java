@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-
 /**
  * Updates .gitignore to allow committing the .moderne/context/ directory while
  * ignoring other files in .moderne/.
