@@ -41,7 +41,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
     private static final String CONTEXT_ENTRY = ".moderne/context/** linguist-generated";
 
     private static final Pattern EXISTING_ENTRY = Pattern.compile(
-            "^[ \\t]*/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t](?:[^\\n]*[ \\t])?linguist-generated(?:=true)?(?=\\s|$)",
+            "^[ \\t]*/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t](?:[^\\n]*[ \\t])?[-!]?linguist-generated(?:=\\S*)?(?=\\s|$)",
             Pattern.MULTILINE
     );
 
@@ -50,7 +50,8 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
     String description = "Marks `.moderne/context/` as `linguist-generated` in `.gitattributes`, so GitHub " +
             "collapses changes to the generated context files in pull request diffs and excludes them from " +
             "language statistics. Only acts when context files exist in `.moderne/context/`, creating " +
-            "`.gitattributes` if it does not exist yet.";
+            "`.gitattributes` if it does not exist yet. Leaves any existing `linguist-generated` setting " +
+            "for `.moderne/context/` in place, including an opt-out.";
 
     @Data
     public static class Accumulator {

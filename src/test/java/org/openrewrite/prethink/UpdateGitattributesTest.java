@@ -87,42 +87,6 @@ class UpdateGitattributesTest implements RewriteTest {
     }
 
     @Test
-    void ignoresEntryThatUnsetsLinguistGenerated() {
-        rewriteRun(
-          text(
-            """
-              .moderne/context/** -linguist-generated
-              """,
-            """
-              .moderne/context/** -linguist-generated
-
-              .moderne/context/** linguist-generated
-              """,
-            spec -> spec.path(".gitattributes")
-          ),
-          contextCsv()
-        );
-    }
-
-    @Test
-    void ignoresEntryThatSetsLinguistGeneratedFalse() {
-        rewriteRun(
-          text(
-            """
-              .moderne/context/** linguist-generated=false
-              """,
-            """
-              .moderne/context/** linguist-generated=false
-
-              .moderne/context/** linguist-generated
-              """,
-            spec -> spec.path(".gitattributes")
-          ),
-          contextCsv()
-        );
-    }
-
-    @Test
     void ignoresEntryForOtherModerneFile() {
         rewriteRun(
           text(
@@ -226,6 +190,45 @@ class UpdateGitattributesTest implements RewriteTest {
               text(
                 """
                   /.moderne/** linguist-generated=true
+                  """,
+                spec -> spec.path(".gitattributes")
+              ),
+              contextCsv()
+            );
+        }
+
+        @Test
+        void respectsUnsetLinguistGenerated() {
+            rewriteRun(
+              text(
+                """
+                  .moderne/context/** -linguist-generated
+                  """,
+                spec -> spec.path(".gitattributes")
+              ),
+              contextCsv()
+            );
+        }
+
+        @Test
+        void respectsLinguistGeneratedFalse() {
+            rewriteRun(
+              text(
+                """
+                  .moderne/context/** linguist-generated=false
+                  """,
+                spec -> spec.path(".gitattributes")
+              ),
+              contextCsv()
+            );
+        }
+
+        @Test
+        void respectsUnspecifiedLinguistGenerated() {
+            rewriteRun(
+              text(
+                """
+                  .moderne/** !linguist-generated
                   """,
                 spec -> spec.path(".gitattributes")
               ),
