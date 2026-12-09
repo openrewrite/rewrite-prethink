@@ -22,6 +22,7 @@ import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.RewriteTest;
 import org.openrewrite.test.SourceSpecs;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.openrewrite.test.SourceSpecs.text;
 
 class UpdateGitattributesTest implements RewriteTest {
@@ -101,6 +102,86 @@ class UpdateGitattributesTest implements RewriteTest {
           ),
           contextCsv()
         );
+    }
+
+    @Test
+    void ignoresEntryThatSetsLinguistGeneratedFalse() {
+        rewriteRun(
+          text(
+            """
+              .moderne/context/** linguist-generated=false
+              """,
+            """
+              .moderne/context/** linguist-generated=false
+
+              .moderne/context/** linguist-generated
+              """,
+            spec -> spec.path(".gitattributes")
+          ),
+          contextCsv()
+        );
+    }
+
+    @Test
+    void ignoresEntryForOtherModerneFile() {
+        rewriteRun(
+          text(
+            """
+              .moderne/calm.json linguist-generated
+              """,
+            """
+              .moderne/calm.json linguist-generated
+
+              .moderne/context/** linguist-generated
+              """,
+            spec -> spec.path(".gitattributes")
+          ),
+          contextCsv()
+        );
+    }
+
+    @Test
+    void ignoresDirectoryPatternThatMatchesNoFiles() {
+        rewriteRun(
+          text(
+            """
+              .moderne/context/ linguist-generated
+              """,
+            """
+              .moderne/context/ linguist-generated
+
+              .moderne/context/** linguist-generated
+              """,
+            spec -> spec.path(".gitattributes")
+          ),
+          contextCsv()
+        );
+    }
+
+    @Test
+    void ignoresAttributeOnFollowingLine() {
+        rewriteRun(
+          text(
+            """
+              .moderne/context/**
+              *.min.js linguist-generated
+              """,
+            """
+              .moderne/context/**
+              *.min.js linguist-generated
+
+              .moderne/context/** linguist-generated
+              """,
+            spec -> spec.path(".gitattributes")
+          ),
+          contextCsv()
+        );
+    }
+
+    @Test
+    void preservesCrlfLineEndings() {
+        assertThat(UpdateGitattributes.updateGitattributesContent("* text eol=lf\r\n"))
+          .isEqualTo("* text eol=lf\r\n\r\n.moderne/context/** linguist-generated\r\n");
     }
 
     @Nested

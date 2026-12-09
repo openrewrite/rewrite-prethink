@@ -91,7 +91,7 @@ public class UpdatePrethinkContext extends Recipe {
                 // Update agent config files
                 .recipe(new UpdateAgentConfig(targetConfigFiles, template))
 
-                // Update .gitignore to allow committing context files
+                // Allow committing context files and collapse them in pull request diffs
                 .recipe(new UpdateGitignore())
                 .recipe(new UpdateGitattributes());
     }
