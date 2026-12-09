@@ -92,6 +92,7 @@ public class UpdatePrethinkContext extends Recipe {
                 .recipe(new UpdateAgentConfig(targetConfigFiles, template))
 
                 // Update .gitignore to allow committing context files
-                .recipe(new UpdateGitignore());
+                .recipe(new UpdateGitignore())
+                .recipe(new UpdateGitattributes());
     }
 }
