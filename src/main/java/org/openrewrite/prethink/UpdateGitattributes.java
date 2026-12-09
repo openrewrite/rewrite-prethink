@@ -31,7 +31,6 @@ import java.util.regex.Pattern;
 
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
-import static org.openrewrite.prethink.Prethink.CONTEXT_DIR;
 
 @Value
 @EqualsAndHashCode(callSuper = false)
@@ -70,14 +69,9 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
             @Override
             public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
                 if (tree instanceof SourceFile) {
-                    Path path = ((SourceFile) tree).getSourcePath();
-                    if (GITATTRIBUTES_PATH.equals(path)) {
+                    if (GITATTRIBUTES_PATH.equals(((SourceFile) tree).getSourcePath())) {
                         acc.setGitattributesExists(true);
-                    } else if (!acc.isContextFilesExist() &&
-                               path.startsWith(CONTEXT_DIR) &&
-                               path.toString().endsWith(".csv") &&
-                               tree instanceof PlainText &&
-                               UpdateGitignore.hasDataRows(((PlainText) tree).getText())) {
+                    } else if (!acc.isContextFilesExist() && Prethink.isContextCsvWithData((SourceFile) tree)) {
                         acc.setContextFilesExist(true);
                     }
                 }
