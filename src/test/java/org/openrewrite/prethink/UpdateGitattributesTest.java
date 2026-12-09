@@ -179,6 +179,12 @@ class UpdateGitattributesTest implements RewriteTest {
     }
 
     @Test
+    void replacesBlankGitattributes() {
+        assertThat(UpdateGitattributes.updateGitattributesContent("\n"))
+          .isEqualTo(".moderne/context/** linguist-generated\n");
+    }
+
+    @Test
     void preservesCrlfLineEndings() {
         assertThat(UpdateGitattributes.updateGitattributesContent("* text eol=lf\r\n"))
           .isEqualTo("* text eol=lf\r\n\r\n.moderne/context/** linguist-generated\r\n");
@@ -194,6 +200,19 @@ class UpdateGitattributesTest implements RewriteTest {
                 """
                   * text eol=lf
                   .moderne/context/** linguist-generated
+                  """,
+                spec -> spec.path(".gitattributes")
+              ),
+              contextCsv()
+            );
+        }
+
+        @Test
+        void indentedEntryAlreadyPresent() {
+            rewriteRun(
+              text(
+                """
+                    .moderne/context/** linguist-generated
                   """,
                 spec -> spec.path(".gitattributes")
               ),

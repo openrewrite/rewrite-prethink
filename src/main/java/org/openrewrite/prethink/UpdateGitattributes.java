@@ -42,7 +42,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
     private static final String CONTEXT_ENTRY = ".moderne/context/** linguist-generated";
 
     private static final Pattern EXISTING_ENTRY = Pattern.compile(
-            "^/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t][^\\n]*?(?<![-!])\\blinguist-generated(?:=true)?(?=\\s|$)",
+            "^[ \\t]*/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t][^\\n]*?(?<![-!])\\blinguist-generated(?:=true)?(?=\\s|$)",
             Pattern.MULTILINE
     );
 
@@ -119,7 +119,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
         if (EXISTING_ENTRY.matcher(content).find()) {
             return content;
         }
-        if (content.isEmpty()) {
+        if (content.trim().isEmpty()) {
             return CONTEXT_ENTRY + "\n";
         }
         String newline = content.contains("\r\n") ? "\r\n" : "\n";
