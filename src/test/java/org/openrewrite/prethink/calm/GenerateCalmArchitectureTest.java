@@ -15,6 +15,7 @@
  */
 package org.openrewrite.prethink.calm;
 
+import lombok.Getter;
 import org.junit.jupiter.api.Test;
 import org.openrewrite.*;
 import org.openrewrite.internal.InMemoryLargeSourceSet;
@@ -23,6 +24,7 @@ import org.openrewrite.prethink.table.ServiceEndpoints;
 import org.openrewrite.test.RewriteTest;
 import org.openrewrite.text.PlainText;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,21 +32,15 @@ import static org.openrewrite.test.SourceSpecs.text;
 
 class GenerateCalmArchitectureTest implements RewriteTest {
 
-    /**
-     * A fake recipe that just populates the ServiceEndpoints data table.
-     */
+    /// A fake recipe that just populates the ServiceEndpoints data table.
     public static class PopulateServiceEndpoints extends Recipe {
         transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
 
-        @Override
-        public String getDisplayName() {
-            return "Populate service endpoints";
-        }
+        @Getter
+        final String displayName = "Populate service endpoints";
 
-        @Override
-        public String getDescription() {
-            return "Populates ServiceEndpoints data table for testing.";
-        }
+        @Getter
+        final String description = "Populates ServiceEndpoints data table for testing.";
 
         @Override
         public TreeVisitor<?, ExecutionContext> getVisitor() {
@@ -82,7 +78,6 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         rewriteRun(
           spec -> spec
             .recipe(new GenerateCalmArchitecture())
-            .cycles(2)
             .expectedCyclesThatMakeChanges(2),
           text(
             "test content",
@@ -100,8 +95,7 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         rewriteRun(
           spec -> spec
             .recipes(new PopulateServiceEndpoints(), new GenerateCalmArchitecture())
-            .cycles(3)
-            .expectedCyclesThatMakeChanges(3), // DEBUG: see what's happening
+            .expectedCyclesThatMakeChanges(2),
           text(
             "package com.example;\npublic class GreetingController {}",
             spec -> spec.path("src/main/java/com/example/GreetingController.java")
@@ -121,7 +115,7 @@ class GenerateCalmArchitectureTest implements RewriteTest {
                   } ]
                 } ],
                 "relationships" : [ ],
-                "$schema" : "https://calm.finos.org/draft/2025-03/meta/calm.json"
+                "$schema" : "https://calm.finos.org/release/1.3/meta/calm.json"
               }
               """,
             spec -> spec.path(".moderne/context/calm-architecture.json")
@@ -167,20 +161,20 @@ class GenerateCalmArchitectureTest implements RewriteTest {
 
         SourceFile controller = PlainText.builder()
           .text("package com.example;\npublic class GreetingController {}")
-          .sourcePath(java.nio.file.Paths.get("src/main/java/com/example/GreetingController.java"))
+          .sourcePath(Path.of("src/main/java/com/example/GreetingController.java"))
           .build();
         SourceFile staleCalm = PlainText.builder()
           .text("{\"stale\": true}")
-          .sourcePath(java.nio.file.Paths.get(".moderne/context/calm-architecture.json"))
+          .sourcePath(Path.of(".moderne/context/calm-architecture.json"))
           .build();
-        InMemoryLargeSourceSet lss = new InMemoryLargeSourceSet(List.of(controller, staleCalm));
+        var lss = new InMemoryLargeSourceSet(List.of(controller, staleCalm));
 
         // Match production: maxCycles=3, minCycles=1.
         RecipeRun run = pipeline.run(lss, new InMemoryExecutionContext(), 3, 1);
 
         SourceFile updated = run.getChangeset().getAllResults().stream()
           .filter(r -> r.getAfter() != null && ".moderne/context/calm-architecture.json".equals(r.getAfter().getSourcePath().toString()))
-          .findFirst().map(org.openrewrite.Result::getAfter).orElse(null);
+          .findFirst().map(Result::getAfter).orElse(null);
 
         assertThat(updated)
           .as("cycle 2 must run so the existing calm-architecture.json gets updated from data tables")
@@ -199,8 +193,7 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         rewriteRun(
           spec -> spec
             .recipes(new PopulateServiceEndpoints(), new GenerateCalmArchitecture())
-            .cycles(3)
-            .expectedCyclesThatMakeChanges(3), // DEBUG: see what's happening
+            .expectedCyclesThatMakeChanges(2),
           text(
             "package com.example;\npublic class GreetingController {}",
             spec -> spec.path("src/main/java/com/example/GreetingController.java")
@@ -223,21 +216,15 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         );
     }
 
-    /**
-     * A fake recipe that populates DatabaseConnections data table.
-     */
+    /// A fake recipe that populates DatabaseConnections data table.
     public static class PopulateDatabaseConnections extends Recipe {
         transient DatabaseConnections databaseConnections = new DatabaseConnections(this);
 
-        @Override
-        public String getDisplayName() {
-            return "Populate database connections";
-        }
+        @Getter
+        final String displayName = "Populate database connections";
 
-        @Override
-        public String getDescription() {
-            return "Populates DatabaseConnections data table for testing.";
-        }
+        @Getter
+        final String description = "Populates DatabaseConnections data table for testing.";
 
         @Override
         public TreeVisitor<?, ExecutionContext> getVisitor() {
@@ -263,21 +250,15 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         }
     }
 
-    /**
-     * A variant of PopulateServiceEndpoints that uses sibling packages.
-     */
+    /// A variant of PopulateServiceEndpoints that uses sibling packages.
     public static class PopulateServiceEndpointsInControllerPackage extends Recipe {
         transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
 
-        @Override
-        public String getDisplayName() {
-            return "Populate service endpoints in controller package";
-        }
+        @Getter
+        final String displayName = "Populate service endpoints in controller package";
 
-        @Override
-        public String getDescription() {
-            return "Populates ServiceEndpoints in a controller sub-package for sibling package testing.";
-        }
+        @Getter
+        final String description = "Populates ServiceEndpoints in a controller sub-package for sibling package testing.";
 
         @Override
         public TreeVisitor<?, ExecutionContext> getVisitor() {
@@ -317,8 +298,7 @@ class GenerateCalmArchitectureTest implements RewriteTest {
               new PopulateDatabaseConnections(),
               new GenerateCalmArchitecture()
             )
-            .cycles(3)
-            .expectedCyclesThatMakeChanges(3),
+            .expectedCyclesThatMakeChanges(2),
           text(
             "package com.example.order.controller;\npublic class OrderController {}",
             spec -> spec.path("src/main/java/com/example/order/controller/OrderController.java")
@@ -331,17 +311,14 @@ class GenerateCalmArchitectureTest implements RewriteTest {
             null,
             spec -> spec
               .path(".moderne/context/calm-architecture.json")
-              .after(content -> {
-                  org.assertj.core.api.Assertions.assertThat(content)
-                    // Service node exists
-                    .contains("order-controller")
-                    // Database node exists
-                    .contains("order-db")
-                    // Connects relationship was created via sibling package matching
-                    .contains("order-controller-to-order-db")
-                    .contains("\"connects\"");
-                  return content;
-              })
+              .after(content -> assertThat(content)
+                  // Service node exists
+                  .contains("order-controller")
+                  // Database node exists
+                  .contains("order-db")
+                  // Connects relationship was created via sibling package matching
+                  .contains("order-controller-to-order-db")
+                  .contains("\"connects\"").actual())
           )
         );
     }

@@ -28,8 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static org.openrewrite.prethink.Prethink.CONTEXT_DIR;
-
 /**
  * Updates .gitignore to allow committing the .moderne/context/ directory while
  * ignoring other files in .moderne/.
@@ -84,18 +82,9 @@ public class UpdateGitignore extends ScanningRecipe<AtomicBoolean> {
         return new TreeVisitor<Tree, ExecutionContext>() {
             @Override
             public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
-                if (tree instanceof SourceFile && !contextFilesExist.get()) {
-                    SourceFile sourceFile = (SourceFile) tree;
-                    Path path = sourceFile.getSourcePath();
-                    if (path.startsWith(CONTEXT_DIR) &&
-                        path.toString().endsWith(".csv") &&
-                        sourceFile instanceof PlainText) {
-                        String text = ((PlainText) sourceFile).getText();
-                        // Only count CSV files that have data rows beyond comments and headers
-                        if (hasDataRows(text)) {
-                            contextFilesExist.set(true);
-                        }
-                    }
+                if (tree instanceof SourceFile && !contextFilesExist.get() &&
+                    Prethink.isContextCsvWithData((SourceFile) tree)) {
+                    contextFilesExist.set(true);
                 }
                 return tree;
             }
@@ -120,30 +109,6 @@ public class UpdateGitignore extends ScanningRecipe<AtomicBoolean> {
                 return text;
             }
         };
-    }
-
-    /**
-     * Updates the gitignore content to include the correct .moderne patterns.
-     *
-     * @param content The current gitignore content
-     * @return The updated gitignore content
-     */
-    static boolean hasDataRows(String text) {
-        boolean pastHeaders = false;
-        for (String line : text.split("\n", -1)) {
-            if (line.startsWith("#")) {
-                continue;
-            }
-            if (!pastHeaders) {
-                // First non-comment line is the column header
-                pastHeaders = true;
-                continue;
-            }
-            if (!line.isEmpty()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     static String updateGitignoreContent(String content) {

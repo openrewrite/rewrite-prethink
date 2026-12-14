@@ -15,6 +15,9 @@
  */
 package org.openrewrite.prethink;
 
+import org.openrewrite.SourceFile;
+import org.openrewrite.text.PlainText;
+
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -40,5 +43,31 @@ public final class Prethink {
     public static final String CYCLE_TRIGGER = "io.moderne.prethink.cycleTrigger";
 
     private Prethink() {
+    }
+
+    static boolean isContextCsvWithData(SourceFile sourceFile) {
+        Path path = sourceFile.getSourcePath();
+        return path.startsWith(CONTEXT_DIR) &&
+               path.toString().endsWith(".csv") &&
+               sourceFile instanceof PlainText &&
+               hasDataRows(((PlainText) sourceFile).getText());
+    }
+
+    static boolean hasDataRows(String text) {
+        boolean pastHeaders = false;
+        for (String line : text.split("\n", -1)) {
+            if (line.startsWith("#")) {
+                continue;
+            }
+            if (!pastHeaders) {
+                // First non-comment line is the column header
+                pastHeaders = true;
+                continue;
+            }
+            if (!line.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 }
