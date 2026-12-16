@@ -71,9 +71,9 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
             public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
                 if (tree instanceof SourceFile) {
                     if (GITATTRIBUTES_PATH.equals(((SourceFile) tree).getSourcePath())) {
-                        acc.setGitattributesExists(true);
-                    } else if (!acc.isContextFilesExist() && Prethink.isContextCsvWithData((SourceFile) tree)) {
-                        acc.setContextFilesExist(true);
+                        acc.gitattributesExists = true;
+                    } else if (!acc.contextFilesExist && Prethink.isContextCsvWithData((SourceFile) tree)) {
+                        acc.contextFilesExist = true;
                     }
                 }
                 return tree;
@@ -83,7 +83,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
 
     @Override
     public Collection<? extends SourceFile> generate(Accumulator acc, ExecutionContext ctx) {
-        if (!acc.isContextFilesExist() || acc.isGitattributesExists()) {
+        if (!acc.contextFilesExist || acc.gitattributesExists) {
             return emptyList();
         }
         return singletonList(PlainText.builder()
@@ -96,7 +96,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
 
     @Override
     public TreeVisitor<?, ExecutionContext> getVisitor(Accumulator acc) {
-        if (!acc.isContextFilesExist()) {
+        if (!acc.contextFilesExist) {
             return TreeVisitor.noop();
         }
         return new PlainTextVisitor<ExecutionContext>() {

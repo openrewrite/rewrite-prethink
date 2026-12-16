@@ -88,7 +88,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                     SourceFile sf = (SourceFile) tree;
                     Path path = sf.getSourcePath();
                     if (path.startsWith(CONTEXT_DIR)) {
-                        acc.getExistingContextPaths().add(path);
+                        acc.existingContextPaths.add(path);
                     }
                 }
                 return tree;
@@ -111,7 +111,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         if (ctx.getCycle() == 1) {
             // In cycle 1, DATA_TABLES won't be populated yet (rows are inserted in visitor phase).
             // Generate a placeholder to trigger cycle 2.
-            if (!acc.getExistingContextPaths().contains(calmPath)) {
+            if (!acc.existingContextPaths.contains(calmPath)) {
                 debug("[CALM DEBUG] cycle 1: generating placeholder to trigger cycle 2");
                 PlainText placeholder = PlainText.builder()
                         .text("{}")
@@ -121,7 +121,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             }
         } else {
             // Cycle 2+: DATA_TABLES should be populated from cycle 1 visitors
-            if (!acc.getExistingContextPaths().contains(calmPath)) {
+            if (!acc.existingContextPaths.contains(calmPath)) {
                 String content = generateCalmJsonFromDataTables(ctx);
                 if (content != null) {
                     debug("[CALM DEBUG] cycle 2+: generating CALM file at " + calmPath);

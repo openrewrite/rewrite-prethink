@@ -122,7 +122,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
                             PlainText pt = (PlainText) sf;
                             ContextEntry entry = parseContextMarkdown(pt.getText(), path);
                             if (entry != null) {
-                                acc.getContextEntries().add(entry);
+                                acc.contextEntries.add(entry);
                             }
                         }
                     }
@@ -130,7 +130,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
                     // Track agent config files
                     String fileName = sf.getSourcePath().getFileName().toString();
                     if (isConfigFile(path, fileName)) {
-                        acc.getFoundConfigFiles().add(path);
+                        acc.foundConfigFiles.add(path);
                     }
                 }
                 return tree;
@@ -164,7 +164,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         List<SourceFile> generated = new ArrayList<>();
 
         // Record context entries to the data table
-        for (ContextEntry entry : acc.getContextEntries()) {
+        for (ContextEntry entry : acc.contextEntries) {
             contextRegistry.insertRow(ctx, new ContextRegistry.Row(
                     entry.getDisplayName(),
                     entry.getShortDescription(),
@@ -173,20 +173,20 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         }
 
         // If no context entries found, nothing to do
-        if (acc.getContextEntries().isEmpty()) {
+        if (acc.contextEntries.isEmpty()) {
             return generated;
         }
 
         List<String> targets = targets();
         if (targets.isEmpty()) {
             // No targets specified: create CLAUDE.md only when no config files exist at all
-            if (acc.getFoundConfigFiles().isEmpty()) {
+            if (acc.foundConfigFiles.isEmpty()) {
                 generated.add(newConfigFile("CLAUDE.md", acc));
             }
         } else {
             // Targets specified: create each target that does not exist yet
             for (String target : targets) {
-                boolean exists = acc.getFoundConfigFiles().stream()
+                boolean exists = acc.foundConfigFiles.stream()
                         .anyMatch(path -> matchesTarget(path, target));
                 if (!exists) {
                     generated.add(newConfigFile(target, acc));
@@ -215,7 +215,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
                 .id(Tree.randomId())
                 .sourcePath(Paths.get(separatorsToSystem(target)))
                 .markers(Markers.EMPTY)
-                .text(generateContextSection(acc.getContextEntries()))
+                .text(generateContextSection(acc.contextEntries))
                 .build();
     }
 
@@ -255,12 +255,12 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
                 }
 
                 // If no context entries found, nothing to do
-                if (acc.getContextEntries().isEmpty()) {
+                if (acc.contextEntries.isEmpty()) {
                     return text;
                 }
 
                 String content = text.getText();
-                String newSection = generateContextSection(acc.getContextEntries());
+                String newSection = generateContextSection(acc.contextEntries);
 
                 // Check if context section already exists
                 Matcher matcher = CONTEXT_SECTION_PATTERN.matcher(content);
