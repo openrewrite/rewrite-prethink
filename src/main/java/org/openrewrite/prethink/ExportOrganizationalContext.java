@@ -21,6 +21,7 @@ import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.*;
 import org.openrewrite.marker.GitProvenance;
+import org.openrewrite.prethink.table.ContextRegistry;
 import org.openrewrite.prethink.table.ContextTables;
 import org.openrewrite.prethink.table.ProjectMetadata;
 
@@ -30,6 +31,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyList;
@@ -54,8 +56,15 @@ import static org.openrewrite.prethink.OrganizationalContext.*;
 public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizationalContext.Accumulator> {
 
     private static final String[] REPOSITORY_HEADERS = {
-            REPOSITORY_COLUMN, "Organization", "Origin", "Branch", "Project name", "Project description"
+            REPOSITORY_COLUMN, "Organization", "Path", "Origin", "Branch", "Project name", "Project description"
     };
+
+    /**
+     * Data tables every recipe run can produce, describing the run rather than
+     * the code. Left out when the composite declares no contexts to say what it
+     * exports, so the collection is not filled with recipe bookkeeping.
+     */
+    private static final String CORE_TABLE_PACKAGE = "org.openrewrite.table.";
 
     @Option(displayName = "Target directory",
             description = "The directory the combined context is written to, which may be outside of the " +
@@ -72,7 +81,8 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
     @Option(displayName = "Repository",
             description = "The name recorded in the `Repository` column for the rows contributed by this " +
                           "repository. If not specified, it is taken from the git remote as " +
-                          "`organization/repository`.",
+                          "`origin/path@branch`, such as `github.com/acme/orders-service@main`. A repository " +
+                          "without a git remote must be named here.",
             required = false,
             example = "acme/orders-service")
     @Nullable
@@ -94,9 +104,11 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
     String longDescription;
 
     @Option(displayName = "Data tables to export",
-            description = "Fully qualified class names of DataTables to export to CSV. If not specified, every " +
-                          "data table that produced rows in the run is exported, so the recipe works with any " +
-                          "composite without having to be told what that composite discovers.",
+            description = "Fully qualified class names of DataTables to export to CSV. If not specified, the " +
+                          "data tables the composite's `ExportContext` recipes declare are exported, so the " +
+                          "collection holds the same context each repository does. A composite that declares " +
+                          "none exports every data table that produced rows, other than rewrite's own run " +
+                          "bookkeeping in `org.openrewrite.table`.",
             required = false,
             example = "org.openrewrite.prethink.table.TestMapping")
     @Nullable
@@ -109,6 +121,17 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
             example = "org.openrewrite.table.SourcesFileResults")
     @Nullable
     List<String> excludeDataTables;
+
+    @Option(displayName = "Repositories to retain",
+            description = "The repositories that make up the collection, each as its `Repository` value or as " +
+                          "its origin and path without a branch, such as `github.com/acme/orders-service`. When " +
+                          "given, every export removes the rows of any other repository, so repositories " +
+                          "deleted, archived, or renamed since they were analyzed drop out of the collection. " +
+                          "If not specified, nothing is pruned.",
+            required = false,
+            example = "github.com/acme/orders-service")
+    @Nullable
+    List<String> retainRepositories;
 
     @Override
     public String getDisplayName() {
@@ -194,26 +217,35 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
             // retried for every remaining source file.
             acc.exported = true;
 
+            String repository = repositoryId(acc.provenance, repositoryName);
+            if (repository == null) {
+                ctx.getOnError().accept(new IllegalStateException(
+                        "Unable to tell which repository is being analyzed: it has no git remote, and no " +
+                        "`repositoryName` was given. Nothing was written to " + targetPath(targetDirectory) + "."));
+                return;
+            }
+
             DataTableStore store = DataTableExecutionContextView.view(ctx).getDataTableStore();
+            Map<String, String[]> contextByTableFqn = declaredContexts(store);
             // Multiple recipes can write the same table type, so collect every instance to concatenate its
-            // rows. A store only registers a table once a row has been inserted into it, so iterating it is
-            // exactly "everything this composite discovered" -- which is what makes an unconfigured export
-            // work against any composite rather than a catalog of tables known ahead of time.
+            // rows. Rows are read back by class and group, so one instance per group: two instances that
+            // share a group share their rows, and reading both would write those rows twice.
             Map<String, List<DataTable<?>>> instancesByFqn = new TreeMap<>();
+            Map<String, Set<String>> groupsByFqn = new HashMap<>();
             for (DataTable<?> dataTable : store.getDataTables()) {
                 String tableFqn = dataTable.getClass().getName();
-                if (exports(tableFqn)) {
+                if (exports(tableFqn, contextByTableFqn) &&
+                    groupsByFqn.computeIfAbsent(tableFqn, k -> new HashSet<>()).add(String.valueOf(dataTable.getGroup()))) {
                     instancesByFqn.computeIfAbsent(tableFqn, k -> new ArrayList<>()).add(dataTable);
                 }
             }
 
             ProjectMetadata.Row project = projectMetadata(store);
-            String repository = repositoryId(acc.provenance, repositoryName,
-                    project == null ? null : project.getArtifactId());
 
             try {
                 Layout layout = layout(targetDirectory);
-                locked(layout, () -> write(layout, store, instancesByFqn, repository, acc.provenance, project));
+                locked(layout, () -> write(layout, store, instancesByFqn, contextByTableFqn, repository,
+                        acc.provenance, project));
             } catch (IOException e) {
                 throw new UncheckedIOException(
                         "Unable to write the organizational Prethink context to " + targetPath(targetDirectory), e);
@@ -222,8 +254,8 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
     }
 
     private void write(Layout layout, DataTableStore store, Map<String, List<DataTable<?>>> instancesByFqn,
-                       String repository, @Nullable GitProvenance provenance,
-                       ProjectMetadata.@Nullable Row project) throws IOException {
+                       Map<String, String[]> contextByTableFqn, String repository,
+                       @Nullable GitProvenance provenance, ProjectMetadata.@Nullable Row project) throws IOException {
         Path repositoriesCsv = layout.context.resolve(REPOSITORIES_FILE);
         Path tablesCsv = layout.context.resolve(TABLES_FILE);
         Path contextsCsv = layout.context.resolve(CONTEXTS_FILE);
@@ -234,10 +266,25 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
         Map<String, String[]> tableIndex = readIndex(tablesCsv, TABLE_INDEX_HEADERS);
         Map<String, String[]> contextIndex = readIndex(contextsCsv, CONTEXT_INDEX_HEADERS);
 
+        // Repositories no longer part of the collection, whose rows every table loses.
+        Predicate<String> retained = retained(retainRepositories);
+        Set<String> pruned = new HashSet<>();
+        for (String indexed : readIndex(repositoriesCsv, REPOSITORY_HEADERS).keySet()) {
+            if (!indexed.equals(repository) && !retained.test(indexed)) {
+                pruned.add(indexed);
+            }
+        }
+        Predicate<String> drop = pruned::contains;
+
+        // Which file each table is combined into. The catalog is what decides, so a
+        // name once given to a table stays with it; a table new to the collection gets
+        // its short name unless another table already holds it, and its fully
+        // qualified name otherwise -- two tables never share a file.
+        Map<String, String> filenameByFqn = filenames(tableIndex, instancesByFqn.keySet());
+
         // How the composite being run groups its tables into named contexts, which is
         // the only place that grouping exists: the recipes that declare it write into
         // the repository, not into this collection.
-        Map<String, String[]> contextByTableFqn = declaredContexts(store);
         for (String[] context : contextByTableFqn.values()) {
             contextIndex.put(context[0], context);
         }
@@ -254,10 +301,10 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
                 continue;
             }
             columnsByFqn.put(tableFqn, columns);
-            String filename = tableToFilename(tableFqn);
+            String filename = filenameByFqn.get(tableFqn);
             handled.add(filename);
             boolean hasRows = mergeCsv(layout.context.resolve(filename), repository, headers(columns),
-                    writer -> writeRows(store, instances, repository, columns, writer));
+                    writer -> writeRows(store, instances, repository, columns, writer), drop);
             if (hasRows) {
                 DataTable<?> table = instances.get(0);
                 // A table keeps whichever context an earlier run filed it under; this run's
@@ -275,10 +322,10 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
         // no longer contributes to. Those tables are absent from this run's store, so this is
         // the only place they can be found -- and with a discovered table set, a composite
         // that changes between runs makes that the normal case rather than the exception.
-        if (previouslyExported) {
+        if (previouslyExported || !pruned.isEmpty()) {
             for (Path csv : tableFiles(layout.context)) {
                 String filename = csv.getFileName().toString();
-                if (!handled.contains(filename) && !purgeRepository(csv, repository)) {
+                if (!handled.contains(filename) && !purgeRepository(csv, repository, drop)) {
                     tableIndex.remove(filename);
                 }
             }
@@ -288,12 +335,13 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
             writer.writeRow(
                     repository,
                     provenance == null ? "" : nullToEmpty(provenance.getOrganizationName()),
+                    provenance == null ? "" : nullToEmpty(provenance.getRepositoryPath()),
                     provenance == null ? "" : nullToEmpty(provenance.getOrigin()),
                     provenance == null ? "" : nullToEmpty(provenance.getBranch()),
                     project == null ? "" : nullToEmpty(project.getName()),
                     project == null ? "" : nullToEmpty(project.getDescription()));
             return 1;
-        });
+        }, drop);
 
         // A catalogued table whose combined CSV is no longer in the collection -- emptied
         // by the sweep above, dropped by a composite that stopped exporting it, or removed
@@ -374,7 +422,7 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
      * when both come from this module.
      */
     private Map<String, String[]> declaredContexts(DataTableStore store) {
-        Map<String, String[]> byTable = new HashMap<>();
+        Map<String, String[]> byTable = new TreeMap<>();
         for (DataTable<?> table : store.getDataTables()) {
             if (!ContextTables.class.getName().equals(table.getClass().getName())) {
                 continue;
@@ -389,31 +437,70 @@ public class ExportOrganizationalContext extends ScanningRecipe<ExportOrganizati
                 if (context == null || context.isEmpty() || dataTable == null || dataTable.isEmpty()) {
                     continue;
                 }
-                // First declaration wins, so a table two contexts both claim lands in one
-                // of them rather than being documented twice.
-                byTable.putIfAbsent(dataTable, new String[]{
-                        context,
-                        toKebabCase(context) + ".md",
-                        nullToEmpty(row.get("Short description")),
-                        nullToEmpty(row.get("Long description"))});
+                // A table two contexts both claim lands in one of them rather than being
+                // documented twice: the one first by name, so the choice does not depend
+                // on the order the store happens to list its tables in.
+                String[] claimed = byTable.get(dataTable);
+                if (claimed == null || context.compareTo(claimed[0]) < 0) {
+                    byTable.put(dataTable, new String[]{
+                            context,
+                            toKebabCase(context) + ".md",
+                            nullToEmpty(row.get("Short description")),
+                            nullToEmpty(row.get("Long description"))});
+                }
             }
         }
         return byTable;
     }
 
     /**
-     * Whether a data table belongs in this context: everything discovered, unless
-     * an explicit set was configured, and never anything excluded.
+     * Whether a data table belongs in the collection, never when excluded. An
+     * explicit set decides when one is configured. Otherwise the composite does:
+     * the tables its {@code ExportContext} recipes declare are the ones it exports
+     * into each repository, and so the ones worth combining. Only a composite that
+     * declares no contexts at all falls back to everything it discovered, less
+     * rewrite's own run bookkeeping.
      */
-    private boolean exports(String tableFqn) {
+    private boolean exports(String tableFqn, Map<String, String[]> contextByTableFqn) {
         if (excludeDataTables != null && excludeDataTables.contains(tableFqn)) {
             return false;
         }
-        if (ContextTables.class.getName().equals(tableFqn)) {
-            // How the contexts are laid out, not something to read about in one of them.
-            return false;
+        if (dataTables != null && !dataTables.isEmpty()) {
+            return dataTables.contains(tableFqn);
         }
-        return dataTables == null || dataTables.isEmpty() || dataTables.contains(tableFqn);
+        if (!contextByTableFqn.isEmpty()) {
+            return contextByTableFqn.containsKey(tableFqn);
+        }
+        // How the contexts are laid out and registered, not something to read about in one of them.
+        return !ContextTables.class.getName().equals(tableFqn) &&
+               !ContextRegistry.class.getName().equals(tableFqn) &&
+               !tableFqn.startsWith(CORE_TABLE_PACKAGE);
+    }
+
+    /**
+     * The file each table is combined into: the name the catalog already gives it,
+     * otherwise its short name, otherwise -- when that is taken by another table or
+     * by one of the collection's own indexes -- its fully qualified name.
+     */
+    private Map<String, String> filenames(Map<String, String[]> tableIndex, Set<String> tableFqns) {
+        Map<String, String> byFqn = new HashMap<>();
+        Set<String> taken = new HashSet<>(Arrays.asList(REPOSITORIES_FILE, TABLES_FILE, CONTEXTS_FILE));
+        for (String[] catalogued : tableIndex.values()) {
+            byFqn.put(catalogued[1], catalogued[0]);
+            taken.add(catalogued[0]);
+        }
+        for (String tableFqn : new TreeSet<>(tableFqns)) {
+            if (byFqn.containsKey(tableFqn)) {
+                continue;
+            }
+            String filename = tableToFilename(tableFqn);
+            if (!taken.add(filename)) {
+                filename = tableFqn + ".csv";
+                taken.add(filename);
+            }
+            byFqn.put(tableFqn, filename);
+        }
+        return byFqn;
     }
 
     /**

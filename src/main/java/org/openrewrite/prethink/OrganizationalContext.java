@@ -37,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -109,17 +110,7 @@ final class OrganizationalContext {
     static final String[] CONTEXT_INDEX_HEADERS =
             {"Context", "Context file", "Short description", "Long description"};
 
-    static final String UNKNOWN_REPOSITORY = "unknown";
-
     private static final String LOCK_FILE = ".prethink-lock";
-
-    /**
-     * Serializes updates from repositories analyzed in parallel within this JVM.
-     * The {@link FileLock} taken alongside it only excludes other processes;
-     * overlapping locks on one file from within a single JVM are rejected
-     * outright rather than queued.
-     */
-    private static final Object JVM_WRITE_LOCK = new Object();
 
     private OrganizationalContext() {
     }
@@ -183,7 +174,12 @@ final class OrganizationalContext {
      * against both other threads in this JVM and other processes.
      */
     static void locked(Layout layout, IoTask task) throws IOException {
-        synchronized (JVM_WRITE_LOCK) {
+        // The FileLock only excludes other processes: overlapping locks on one file from
+        // within a single JVM are rejected outright rather than queued. So threads are
+        // serialized first, on a monitor every copy of this class shares -- each recipe
+        // artifact has its own classloader, and so its own statics, but interned strings
+        // are one pool per JVM. Keyed by collection, so unrelated collections don't wait.
+        synchronized (layout.lockFile.toString().intern()) {
             try (FileChannel channel = FileChannel.open(layout.lockFile, CREATE, WRITE);
                  FileLock ignored = channel.lock()) {
                 task.run();
@@ -192,31 +188,124 @@ final class OrganizationalContext {
     }
 
     /**
-     * The identity a repository contributes rows under, preferring an explicit
-     * override, then the {@code organization/repository} of the git remote. The
-     * result doubles as a path segment (for per-repository files such as the
-     * CALM architecture), so it is restricted to characters every filesystem
-     * accepts.
+     * The identity a repository contributes rows under: an explicit override when
+     * one is given, otherwise the repository's git origin, path and branch, as
+     * {@code github.com/acme/orders-service@main}. All three are needed: the same
+     * path can be hosted on two servers, and two branches of one repository are
+     * two different codebases. Returns {@code null} when there is neither an
+     * override nor a git remote, since anything else -- a project's artifact id,
+     * say -- is shared by unrelated repositories and would let one silently
+     * replace another's rows.
      */
-    static String repositoryId(@Nullable GitProvenance provenance, @Nullable String override, @Nullable String fallback) {
+    static @Nullable String repositoryId(@Nullable GitProvenance provenance, @Nullable String override) {
         if (!isBlank(override)) {
-            return sanitize(override);
+            return normalize(override);
         }
-        if (provenance != null) {
-            String path = provenance.getRepositoryPath();
-            if (!isBlank(path)) {
-                return sanitize(path);
+        if (provenance == null) {
+            return null;
+        }
+        String path = provenance.getRepositoryPath();
+        if (isBlank(path)) {
+            return null;
+        }
+        String origin = provenance.getRepositoryOrigin();
+        String id = normalize(isBlank(origin) ? path : origin + "/" + path);
+        String branch = provenance.getBranch();
+        return isBlank(branch) ? id : id + "@" + branch.trim();
+    }
+
+    /**
+     * The origin and path of a repository identity, without its branch, so that a
+     * repository can be named without knowing which branch was analyzed.
+     */
+    static String withoutBranch(String repository) {
+        int at = repository.indexOf('@');
+        return at < 0 ? repository : repository.substring(0, at);
+    }
+
+    /**
+     * Which repositories a collection keeps: every one when no list is given,
+     * otherwise those listed by their full identity or by origin and path alone.
+     */
+    static Predicate<String> retained(@Nullable List<String> retainRepositories) {
+        if (retainRepositories == null || retainRepositories.isEmpty()) {
+            return repository -> true;
+        }
+        Set<String> retain = new HashSet<>();
+        for (String repository : retainRepositories) {
+            if (!isBlank(repository)) {
+                retain.add(normalize(repository));
             }
-            String name = provenance.getRepositoryName();
-            if (!isBlank(name)) {
-                String organization = provenance.getOrganizationName();
-                return sanitize(isBlank(organization) ? name : organization + "/" + name);
+        }
+        if (retain.isEmpty()) {
+            return repository -> true;
+        }
+        return repository -> retain.contains(repository) || retain.contains(withoutBranch(repository));
+    }
+
+    /**
+     * Trim an identity and drop empty path segments, so the same repository named
+     * with a stray slash or space is still the same repository.
+     */
+    private static String normalize(String id) {
+        StringBuilder result = new StringBuilder();
+        for (String segment : id.trim().split("[/\\\\]")) {
+            String trimmed = segment.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (result.length() > 0) {
+                result.append('/');
+            }
+            result.append(trimmed);
+        }
+        return result.toString();
+    }
+
+    /**
+     * Where a repository's own files sit, relative to the directory holding them.
+     * Slashes become directories; every other character outside letters, digits,
+     * {@code . _ - @} is percent-encoded, as is a leading dot, so no segment can be
+     * {@code .} or {@code ..}. The encoding is reversible ({@link #repositoryOfPath}),
+     * so two repositories never share a file, and a file can be traced back to the
+     * repository it belongs to.
+     */
+    static String pathOf(String repository) {
+        StringBuilder path = new StringBuilder();
+        for (String segment : repository.split("/")) {
+            if (path.length() > 0) {
+                path.append('/');
+            }
+            byte[] bytes = segment.getBytes(UTF_8);
+            for (int i = 0; i < bytes.length; i++) {
+                int b = bytes[i] & 0xff;
+                boolean safe = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') ||
+                               b == '_' || b == '-' || b == '@' || (b == '.' && i > 0);
+                if (safe) {
+                    path.append((char) b);
+                } else {
+                    path.append('%').append(String.format("%02X", b));
+                }
             }
         }
-        if (!isBlank(fallback)) {
-            return sanitize(fallback);
+        return path.toString();
+    }
+
+    /**
+     * The repository a path produced by {@link #pathOf} belongs to.
+     */
+    static String repositoryOfPath(String path) {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c == '%' && i + 2 < path.length()) {
+                bytes.write(Integer.parseInt(path.substring(i + 1, i + 3), 16));
+                i += 2;
+            } else {
+                bytes.write(c);
+            }
         }
-        return UNKNOWN_REPOSITORY;
+        return new String(bytes.toByteArray(), UTF_8);
     }
 
     /**
@@ -248,60 +337,49 @@ final class OrganizationalContext {
     }
 
     /**
-     * Reduce an identifier to slash-separated segments of characters that are
-     * safe in a file name, so it can be used both as a CSV value and as a
-     * relative path. Segments that would escape the collection ({@code .},
-     * {@code ..}, empty) are dropped.
-     */
-    static String sanitize(@Nullable String id) {
-        if (id == null) {
-            return UNKNOWN_REPOSITORY;
-        }
-        StringBuilder result = new StringBuilder();
-        for (String rawSegment : id.trim().split("[/\\\\]")) {
-            StringBuilder segment = new StringBuilder();
-            for (int i = 0; i < rawSegment.length(); i++) {
-                char c = rawSegment.charAt(i);
-                segment.append(Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-' ? c : '-');
-            }
-            String cleaned = segment.toString();
-            while (cleaned.startsWith(".")) {
-                cleaned = cleaned.substring(1);
-            }
-            if (cleaned.isEmpty()) {
-                continue;
-            }
-            if (result.length() > 0) {
-                result.append('/');
-            }
-            result.append(cleaned);
-        }
-        return result.length() == 0 ? UNKNOWN_REPOSITORY : result.toString();
-    }
-
-    /**
      * Replace one repository's rows in a combined CSV, leaving every other
      * repository's rows untouched.
      * <p>
-     * The existing file is streamed into a temporary sibling and the new rows
-     * appended, so the combined table is never held in memory. Columns are
-     * matched by name, so rows contributed by other repositories survive a
-     * schema change in the data table. Returns {@code false} when the merge left
-     * no rows at all, in which case the file is deleted rather than left behind
-     * with only headers.
+     * The existing file is streamed into a temporary sibling with the new rows
+     * inserted where the repository sorts, so the combined table is never held in
+     * memory and its rows stay ordered by repository: exporting an unchanged
+     * repository again leaves the file byte-for-byte identical. Columns are
+     * matched by name, so rows contributed by other repositories survive a schema
+     * change in the data table. Returns {@code false} when the merge left no rows
+     * at all, in which case the file is deleted rather than left behind with only
+     * headers.
      */
     static boolean mergeCsv(Path csvFile, String repository, String[] headers, RowSource rows) throws IOException {
+        return mergeCsv(csvFile, repository, headers, rows, other -> false);
+    }
+
+    /**
+     * {@link #mergeCsv(Path, String, String[], RowSource)}, also dropping the rows
+     * of every other repository {@code drop} accepts -- those pruned from the
+     * collection.
+     */
+    static boolean mergeCsv(Path csvFile, String repository, String[] headers, RowSource rows,
+                            Predicate<String> drop) throws IOException {
         Path temporary = csvFile.resolveSibling(csvFile.getFileName() + ".tmp");
-        long written;
+        long[] written = {0};
+        boolean[] inserted = {false};
         CsvWriter writer = new CsvWriter(Files.newBufferedWriter(temporary, UTF_8), new CsvWriterSettings());
         try {
             writer.writeHeaders(headers);
-            written = copyOtherRepositories(csvFile, repository, headers, writer);
-            written += rows.write(writer);
+            written[0] += copyOtherRepositories(csvFile, headers, writer, other ->
+                    other.equals(repository) || drop.test(other), other -> {
+                if (!inserted[0] && other.compareTo(repository) > 0) {
+                    inserted[0] = true;
+                    written[0] += rows.write(writer);
+                }
+            });
+            if (!inserted[0]) {
+                written[0] += rows.write(writer);
+            }
         } finally {
             writer.close();
         }
-        if (written == 0) {
+        if (written[0] == 0) {
             Files.deleteIfExists(temporary);
             Files.deleteIfExists(csvFile);
             return false;
@@ -310,7 +388,13 @@ final class OrganizationalContext {
         return true;
     }
 
-    private static long copyOtherRepositories(Path csvFile, String repository, String[] headers, CsvWriter writer) throws IOException {
+    @FunctionalInterface
+    private interface BeforeRow {
+        void accept(String repository) throws IOException;
+    }
+
+    private static long copyOtherRepositories(Path csvFile, String[] headers, CsvWriter writer,
+                                              Predicate<String> skip, BeforeRow beforeRow) throws IOException {
         if (!Files.exists(csvFile)) {
             return 0;
         }
@@ -327,9 +411,12 @@ final class OrganizationalContext {
                     columns = mapColumns(headers, parser.getContext().headers());
                 }
                 // columns[0] is where the repository column we wrote ended up.
-                if (columns[0] >= 0 && columns[0] < row.length && repository.equals(row[columns[0]])) {
+                String rowRepository = columns[0] >= 0 && columns[0] < row.length && row[columns[0]] != null ?
+                        row[columns[0]] : "";
+                if (skip.test(rowRepository)) {
                     continue;
                 }
+                beforeRow.accept(rowRepository);
                 for (int i = 0; i < headers.length; i++) {
                     int at = columns[i];
                     values[i] = at < 0 || at >= row.length || row[at] == null ? "" : row[at];
@@ -378,7 +465,7 @@ final class OrganizationalContext {
      * sweeping the collection. Returns whether the file survived; a CSV left with
      * no rows is deleted.
      */
-    static boolean purgeRepository(Path csvFile, String repository) throws IOException {
+    static boolean purgeRepository(Path csvFile, String repository, Predicate<String> drop) throws IOException {
         if (!Files.exists(csvFile)) {
             return false;
         }
@@ -387,7 +474,7 @@ final class OrganizationalContext {
             Files.deleteIfExists(csvFile);
             return false;
         }
-        return mergeCsv(csvFile, repository, headers, writer -> 0);
+        return mergeCsv(csvFile, repository, headers, writer -> 0, drop);
     }
 
     /**

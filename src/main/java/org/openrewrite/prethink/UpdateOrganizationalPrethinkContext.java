@@ -61,7 +61,8 @@ public class UpdateOrganizationalPrethinkContext extends Recipe {
     @Option(displayName = "Repository",
             description = "The name this repository contributes rows under, recorded in the `Repository` column " +
                           "of every combined table. If not specified, it is taken from the git remote as " +
-                          "`organization/repository`.",
+                          "`origin/path@branch`, such as `github.com/acme/orders-service@main`. A repository " +
+                          "without a git remote must be named here.",
             required = false,
             example = "acme/orders-service")
     @Nullable
@@ -92,6 +93,17 @@ public class UpdateOrganizationalPrethinkContext extends Recipe {
     @Nullable
     String template;
 
+    @Option(displayName = "Repositories to retain",
+            description = "The repositories that make up the collection, each as its `Repository` value or as " +
+                          "its origin and path without a branch, such as `github.com/acme/orders-service`. When " +
+                          "given, every export removes the rows and architecture of any other repository, so " +
+                          "repositories deleted, archived, or renamed since they were analyzed drop out of the " +
+                          "collection. If not specified, nothing is pruned.",
+            required = false,
+            example = "github.com/acme/orders-service")
+    @Nullable
+    List<String> retainRepositories;
+
     String displayName = "Update organizational Prethink context";
 
     String description = "Combine the Prethink context of many repositories into one directory on the " +
@@ -106,7 +118,7 @@ public class UpdateOrganizationalPrethinkContext extends Recipe {
     public void buildRecipeList(RecipeList recipes) {
         recipes
                 // Collect this repository's CALM architecture into the shared collection
-                .recipe(new ExportOrganizationalCalmArchitecture(targetDirectory, repositoryName))
+                .recipe(new ExportOrganizationalCalmArchitecture(targetDirectory, repositoryName, retainRepositories))
 
                 // Append whatever this composite discovered to the combined tables. No list of
                 // data tables is configured, so this exports what the run actually produced --
@@ -124,7 +136,8 @@ public class UpdateOrganizationalPrethinkContext extends Recipe {
                         "serves it. Each repository's own architecture diagram is in " +
                         "`architecture/<repository>.json`.",
                         null,
-                        excludeDataTables
+                        excludeDataTables,
+                        retainRepositories
                 ))
 
                 // Describe everything exported so far to the agent. Last, so that it sees

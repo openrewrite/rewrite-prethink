@@ -21,14 +21,19 @@ import org.jspecify.annotations.Nullable;
 import org.openrewrite.*;
 import org.openrewrite.marker.GitProvenance;
 import org.openrewrite.prethink.calm.GenerateCalmArchitecture;
-import org.openrewrite.prethink.table.ProjectMetadata;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
+import static org.openrewrite.PathUtils.separatorsToSystem;
+import static org.openrewrite.PathUtils.separatorsToUnix;
 import static org.openrewrite.prethink.OrganizationalContext.*;
 
 /**
@@ -64,11 +69,22 @@ public class ExportOrganizationalCalmArchitecture extends ScanningRecipe<ExportO
     @Option(displayName = "Repository",
             description = "The name this repository's architecture is filed under, matching the `Repository` " +
                           "column of the combined tables. If not specified, it is taken from the git remote as " +
-                          "`organization/repository`.",
+                          "`origin/path@branch`, such as `github.com/acme/orders-service@main`. A repository " +
+                          "without a git remote must be named here.",
             required = false,
             example = "acme/orders-service")
     @Nullable
     String repositoryName;
+
+    @Option(displayName = "Repositories to retain",
+            description = "The repositories that make up the collection, each as its `Repository` value or as " +
+                          "its origin and path without a branch, such as `github.com/acme/orders-service`. When " +
+                          "given, the architecture of any other repository is removed. If not specified, nothing " +
+                          "is pruned.",
+            required = false,
+            example = "github.com/acme/orders-service")
+    @Nullable
+    List<String> retainRepositories;
 
     String displayName = "Export organizational [CALM](https://calm.finos.org/) architecture";
 
@@ -133,10 +149,13 @@ public class ExportOrganizationalCalmArchitecture extends ScanningRecipe<ExportO
             }
             acc.exported = true;
 
-            DataTableStore store = DataTableExecutionContextView.view(ctx).getDataTableStore();
-            ProjectMetadata.Row project = projectMetadata(store);
-            String repository = repositoryId(acc.provenance, repositoryName,
-                    project == null ? null : project.getArtifactId());
+            String repository = repositoryId(acc.provenance, repositoryName);
+            if (repository == null) {
+                ctx.getOnError().accept(new IllegalStateException(
+                        "Unable to tell which repository is being analyzed: it has no git remote, and no " +
+                        "`repositoryName` was given. Nothing was written to " + targetPath(targetDirectory) + "."));
+                return;
+            }
             String architecture = new GenerateCalmArchitecture().generateCalmJsonFromDataTables(ctx);
 
             try {
@@ -151,7 +170,7 @@ public class ExportOrganizationalCalmArchitecture extends ScanningRecipe<ExportO
 
     private void write(Layout layout, String repository, @Nullable String architecture) throws IOException {
         Path architectureDir = layout.context.resolve(ARCHITECTURE_DIR);
-        Path architectureFile = architectureDir.resolve(repository + ".json");
+        Path architectureFile = architectureDir.resolve(separatorsToSystem(pathOf(repository)) + ".json");
         if (architecture == null) {
             // No architectural data was discovered this run, so drop whatever an
             // earlier run left for this repository rather than let it go stale.
@@ -160,6 +179,8 @@ public class ExportOrganizationalCalmArchitecture extends ScanningRecipe<ExportO
         } else {
             writeIfChanged(architectureFile, architecture);
         }
+
+        prune(architectureDir, repository);
 
         Path markdown = layout.context.resolve(MARKDOWN_FILE);
         if (isEmptyDirectory(architectureDir)) {
@@ -185,9 +206,36 @@ public class ExportOrganizationalCalmArchitecture extends ScanningRecipe<ExportO
                "\n" +
                "Each document is at `" + contextPath(ARCHITECTURE_DIR) + "/<repository>.json`, where " +
                "`<repository>` is that repository's value in the `" + REPOSITORY_COLUMN + "` column of the " +
-               "combined tables, listed in [`" + contextPath(REPOSITORIES_FILE) + "`](" +
+               "combined tables, such as `github.com/acme/orders-service@main`, with any character other than " +
+               "letters, digits, `/`, `.`, `_`, `-` and `@` percent-encoded. The repositories are listed in [`" +
+               contextPath(REPOSITORIES_FILE) + "`](" +
                contextPath(REPOSITORIES_FILE) + "). A repository with no discovered architecture has no file " +
                "here, so check for it rather than assuming it exists.\n";
+    }
+
+    /**
+     * Remove the architecture of every repository no longer part of the collection.
+     * The file names encode the repository they belong to, so this needs no index.
+     */
+    private void prune(Path architectureDir, String repository) throws IOException {
+        Predicate<String> retained = retained(retainRepositories);
+        if (retainRepositories == null || retainRepositories.isEmpty() || !Files.isDirectory(architectureDir)) {
+            return;
+        }
+        List<Path> stale = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(architectureDir)) {
+            files.filter(file -> file.getFileName().toString().endsWith(".json")).forEach(file -> {
+                String relative = separatorsToUnix(architectureDir.relativize(file).toString());
+                String owner = repositoryOfPath(relative.substring(0, relative.length() - ".json".length()));
+                if (!owner.equals(repository) && !retained.test(owner)) {
+                    stale.add(file);
+                }
+            });
+        }
+        for (Path file : stale) {
+            Files.deleteIfExists(file);
+            deleteEmptyParents(file.getParent(), architectureDir);
+        }
     }
 
     private boolean isEmptyDirectory(Path directory) throws IOException {

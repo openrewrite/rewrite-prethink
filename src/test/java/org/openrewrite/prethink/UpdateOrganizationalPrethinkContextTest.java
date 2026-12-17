@@ -27,6 +27,7 @@ import org.openrewrite.marker.Markers;
 import org.openrewrite.prethink.table.ProjectMetadata;
 import org.openrewrite.prethink.table.ServiceEndpoints;
 import org.openrewrite.prethink.table.TestMapping;
+import org.openrewrite.text.ChangeText;
 import org.openrewrite.text.PlainText;
 
 import javax.tools.ToolProvider;
@@ -61,13 +62,13 @@ class UpdateOrganizationalPrethinkContextTest {
         String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
         assertThat(endpoints.split("\n")[0]).startsWith("Repository,");
         assertThat(endpoints)
-          .contains("acme/orders-service,endpoint:com.example.OrdersServiceController")
-          .contains("acme/shipping-service,endpoint:com.example.ShippingServiceController");
+          .contains("github.com/acme/orders-service@main,endpoint:com.example.OrdersServiceController")
+          .contains("github.com/acme/shipping-service@main,endpoint:com.example.ShippingServiceController");
 
         // An index of what the collection covers.
         assertThat(read(collection.resolve(".moderne/context/repositories.csv")))
-          .contains("acme/orders-service,acme,https://github.com/acme/orders-service.git,main")
-          .contains("acme/shipping-service,acme,https://github.com/acme/shipping-service.git,main");
+          .contains("github.com/acme/orders-service@main,acme,acme/orders-service,https://github.com/acme/orders-service.git,main")
+          .contains("github.com/acme/shipping-service@main,acme,acme/shipping-service,https://github.com/acme/shipping-service.git,main");
 
         // A description of the combined tables, explaining the Repository column.
         assertThat(read(collection.resolve(".moderne/context/codebase-context.md")))
@@ -79,8 +80,8 @@ class UpdateOrganizationalPrethinkContextTest {
           .contains("[`.moderne/context/project-metadata.csv`](.moderne/context/project-metadata.csv)");
 
         // Each repository's own architecture, filed under the same name.
-        assertThat(collection.resolve(".moderne/context/architecture/acme/orders-service.json")).exists();
-        assertThat(read(collection.resolve(".moderne/context/architecture/acme/shipping-service.json")))
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders-service@main.json")).exists();
+        assertThat(read(collection.resolve(".moderne/context/architecture/github.com/acme/shipping-service@main.json")))
           .contains("shipping-service-controller");
         assertThat(read(collection.resolve(".moderne/context/calm-architecture.md")))
           .contains(".moderne/context/architecture/<repository>.json");
@@ -112,13 +113,13 @@ class UpdateOrganizationalPrethinkContextTest {
         analyze(collection, dataTables.resolve("orders-2"), "acme/orders-service", "orders-service");
 
         String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
-        assertThat(occurrences(endpoints, "acme/orders-service,"))
+        assertThat(occurrences(endpoints, "github.com/acme/orders-service@main,"))
           .as("re-analyzing a repository replaces its rows rather than appending them again")
           .isEqualTo(1);
-        assertThat(occurrences(endpoints, "acme/shipping-service,"))
+        assertThat(occurrences(endpoints, "github.com/acme/shipping-service@main,"))
           .as("another repository's rows are left untouched")
           .isEqualTo(1);
-        assertThat(occurrences(read(collection.resolve(".moderne/context/repositories.csv")), "acme/orders-service,"))
+        assertThat(occurrences(read(collection.resolve(".moderne/context/repositories.csv")), "github.com/acme/orders-service@main,"))
           .isEqualTo(1);
     }
 
@@ -135,10 +136,10 @@ class UpdateOrganizationalPrethinkContextTest {
           .as("rows a repository no longer produces are purged rather than left stale")
           .doesNotContain("acme/orders-service");
         assertThat(endpoints).contains("acme/shipping-service");
-        assertThat(collection.resolve(".moderne/context/architecture/acme/orders-service.json"))
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders-service@main.json"))
           .as("an architecture that no longer exists is removed")
           .doesNotExist();
-        assertThat(collection.resolve(".moderne/context/architecture/acme/shipping-service.json")).exists();
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/shipping-service@main.json")).exists();
     }
 
     @Test
@@ -156,28 +157,83 @@ class UpdateOrganizationalPrethinkContextTest {
     @Test
     void namesRepositoriesExplicitlyWhenAsked(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         analyze(dataTables, "acme/orders-service", "orders-service",
-          new UpdateOrganizationalPrethinkContext(collection.toString(), "monorepo/orders", null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), "monorepo/orders", null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
           .as("an explicit repository name wins over the git remote")
           .contains("monorepo/orders,")
-          .doesNotContain("acme/orders-service,");
+          .doesNotContain("github.com/acme/orders-service@main,");
         assertThat(collection.resolve(".moderne/context/architecture/monorepo/orders.json")).exists();
     }
 
+    /**
+     * A project's artifact id is shared by unrelated repositories -- every other
+     * service is called {@code app} -- so falling back to it would let one
+     * repository silently replace another's rows. Without a git remote the
+     * repository has to be named.
+     */
     @Test
-    void fallsBackToTheProjectNameWithoutAGitRemote(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
-        analyze(collection, dataTables, null, "orders-service");
+    void refusesToGuessARepositoryWithoutAGitRemote(@TempDir Path collection, @TempDir Path dataTables) {
+        List<Throwable> errors = new ArrayList<>();
+        ExecutionContext ctx = new InMemoryExecutionContext(errors::add);
+        DataTableExecutionContextView.view(ctx).setDataTableStore(new CsvDataTableStore(dataTables));
+        new CompositeRecipe(List.of(new PopulateArchitecture("orders-service"),
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null)))
+          .run(new InMemoryLargeSourceSet(sources(null)), ctx, 3, 1);
+
+        assertThat(errors).isNotEmpty()
+          .allSatisfy(e -> assertThat(e).hasMessageContaining("no git remote"));
+        assertThat(collection.resolve(".moderne/context/service-endpoints.csv")).doesNotExist();
+        assertThat(collection.resolve(".moderne/context/architecture")).doesNotExist();
+    }
+
+    @Test
+    void namesARepositoryWithoutAGitRemoteWhenAsked(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        analyze(dataTables, null, "orders-service",
+          new UpdateOrganizationalPrethinkContext(collection.toString(), "orders-service", null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
           .contains("orders-service,endpoint:");
     }
 
     @Test
+    void keepsTheSamePathOnTwoHostsApart(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        run(dataTables.resolve("github"), "https://github.com/acme/orders.git", "main",
+          List.of(new PopulateArchitecture("orders")), organizational(collection));
+        run(dataTables.resolve("gitlab"), "https://gitlab.com/acme/orders.git", "main",
+          List.of(new PopulateArchitecture("orders-mirror")), organizational(collection));
+
+        String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
+        assertThat(endpoints)
+          .as("the second host does not replace the first's rows")
+          .contains("github.com/acme/orders@main,endpoint:com.example.OrdersController")
+          .contains("gitlab.com/acme/orders@main,endpoint:com.example.OrdersMirrorController");
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders@main.json")).exists();
+        assertThat(collection.resolve(".moderne/context/architecture/gitlab.com/acme/orders@main.json")).exists();
+    }
+
+    @Test
+    void keepsTwoBranchesOfOneRepositoryApart(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        run(dataTables.resolve("main"), "https://github.com/acme/orders.git", "main",
+          List.of(new PopulateArchitecture("orders")), organizational(collection));
+        run(dataTables.resolve("release"), "https://github.com/acme/orders.git", "release/1.x",
+          List.of(new PopulateArchitecture("orders-legacy")), organizational(collection));
+
+        assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
+          .contains("github.com/acme/orders@main,endpoint:com.example.OrdersController")
+          .contains("github.com/acme/orders@release/1.x,endpoint:com.example.OrdersLegacyController");
+        assertThat(read(collection.resolve(".moderne/context/repositories.csv")))
+          .contains("github.com/acme/orders@main,acme,acme/orders,https://github.com/acme/orders.git,main")
+          .contains("github.com/acme/orders@release/1.x,acme,acme/orders,https://github.com/acme/orders.git,release/1.x");
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders@main.json")).exists();
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders@release/1.x.json")).exists();
+    }
+
+    @Test
     void writesEveryRequestedAgentConfigFile(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         analyze(dataTables, "acme/orders-service", "orders-service",
           new UpdateOrganizationalPrethinkContext(
-            collection.toString(), null, null, List.of("AGENTS.md", ".github/copilot-instructions.md"), null));
+            collection.toString(), null, null, List.of("AGENTS.md", ".github/copilot-instructions.md"), null, null));
 
         assertThat(read(collection.resolve("AGENTS.md"))).contains("<!-- prethink-context -->");
         assertThat(read(collection.resolve(".github/copilot-instructions.md"))).contains("<!-- prethink-context -->");
@@ -236,11 +292,11 @@ class UpdateOrganizationalPrethinkContextTest {
     void exportsWhateverTheCompositeDiscovered(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         run(dataTables, "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/test-mapping.csv")))
           .as("a data table outside any hardcoded list is still combined")
-          .contains("acme/orders-service,src/test/java/com/example/OrdersControllerTest.java");
+          .contains("github.com/acme/orders-service@main,src/test/java/com/example/OrdersControllerTest.java");
         assertThat(read(collection.resolve(".moderne/context/codebase-context.md")))
           .contains("[`.moderne/context/test-mapping.csv`](.moderne/context/test-mapping.csv)")
           .contains("| Test method | ");
@@ -259,12 +315,12 @@ class UpdateOrganizationalPrethinkContextTest {
                                                        @TempDir Path artifact) throws Exception {
         run(dataTables, "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateForeignTable(foreignTable(artifact))),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/foreign-metrics.csv")))
           .as("a table only another artifact's classloader can resolve is still combined")
           .contains("Repository,Class,Score")
-          .contains("acme/orders-service,com.example.Controller,42");
+          .contains("github.com/acme/orders-service@main,com.example.Controller,42");
         assertThat(read(collection.resolve(".moderne/context/tables.csv")))
           .contains("foreign-metrics.csv,foreign.ForeignMetrics,Foreign metrics");
         assertThat(read(collection.resolve(".moderne/context/codebase-context.md")))
@@ -284,23 +340,25 @@ class UpdateOrganizationalPrethinkContextTest {
             new ExportContext("Test Coverage", "Maps tests to implementations",
               "Which tests cover which implementation methods.",
               List.of("org.openrewrite.prethink.table.TestMapping"))),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/test-coverage.md")))
           .as("a declared context is documented under its own name")
           .contains("# Test Coverage")
           .contains("Maps tests to implementations")
           .contains("[`.moderne/context/test-mapping.csv`](.moderne/context/test-mapping.csv)");
-        assertThat(read(collection.resolve(".moderne/context/codebase-context.md")))
-          .as("and is no longer described by the umbrella, which keeps what no context claimed")
-          .doesNotContain("test-mapping.csv")
-          .contains("service-endpoints.csv");
+        assertThat(collection.resolve(".moderne/context/service-endpoints.csv"))
+          .as("a composite that declares its contexts exports what they declare, and nothing else")
+          .doesNotExist();
+        assertThat(collection.resolve(".moderne/context/codebase-context.md"))
+          .as("so there is nothing left unclaimed for the umbrella to describe")
+          .doesNotExist();
 
         assertThat(read(collection.resolve("CLAUDE.md")))
           .as("so the agent is pointed at each context, not at one entry covering everything")
           .contains("| Test Coverage |")
           .contains("(.moderne/context/test-coverage.md)")
-          .contains("| Codebase Context |");
+          .doesNotContain("| Codebase Context |");
 
         assertThat(read(collection.resolve(".moderne/context/contexts.csv")))
           .contains("Test Coverage,test-coverage.md,Maps tests to implementations");
@@ -320,7 +378,7 @@ class UpdateOrganizationalPrethinkContextTest {
         analyze(collection, dataTables.resolve("orders"), "acme/orders-service", "orders-service");
         run(dataTables.resolve("orders-coverage"), "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
         assertThat(read(collection.resolve(".moderne/context/codebase-context.md"))).contains("test-mapping.csv");
 
         // A different repository, analyzed by a composite that does declare contexts,
@@ -330,7 +388,7 @@ class UpdateOrganizationalPrethinkContextTest {
             new ExportContext("Test Coverage", "Maps tests to implementations",
               "Which tests cover which implementation methods.",
               List.of("org.openrewrite.prethink.table.TestMapping"))),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/test-coverage.md")))
           .as("a table only another repository contributed is filed under the newly declared context")
@@ -351,7 +409,7 @@ class UpdateOrganizationalPrethinkContextTest {
             new ExportContext("Test Coverage", "Maps tests to implementations",
               "Which tests cover which implementation methods.",
               List.of("org.openrewrite.prethink.table.TestMapping"))),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
         assertThat(collection.resolve(".moderne/context/test-coverage.md")).exists();
 
         // The repository is analyzed again, this time by a composite without the
@@ -374,7 +432,7 @@ class UpdateOrganizationalPrethinkContextTest {
         run(dataTables, "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
           new UpdateOrganizationalPrethinkContext(collection.toString(), null,
-            List.of("org.openrewrite.prethink.table.TestMapping"), null, null));
+            List.of("org.openrewrite.prethink.table.TestMapping"), null, null, null));
 
         assertThat(collection.resolve(".moderne/context/test-mapping.csv")).doesNotExist();
         assertThat(collection.resolve(".moderne/context/service-endpoints.csv")).exists();
@@ -392,7 +450,7 @@ class UpdateOrganizationalPrethinkContextTest {
         // A library repository: project metadata, but no endpoints at all.
         run(dataTables.resolve("commons"), "acme/commons",
           List.of(new PopulateArchitecture("commons", false)),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
           .as("the narrower repository leaves the other's rows alone")
@@ -412,10 +470,10 @@ class UpdateOrganizationalPrethinkContextTest {
     void purgesTablesThisRepositoryStoppedProducing(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         run(dataTables.resolve("orders-1"), "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
         run(dataTables.resolve("shipping"), "acme/shipping-service",
           List.of(new PopulateArchitecture("shipping-service"), new PopulateTestMapping("ShippingControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         // The orders service is analyzed again, this time without the test-coverage recipe.
         analyze(collection, dataTables.resolve("orders-2"), "acme/orders-service", "orders-service");
@@ -434,7 +492,7 @@ class UpdateOrganizationalPrethinkContextTest {
     void forgetsATableOnceNoRepositoryProducesIt(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         run(dataTables.resolve("orders-1"), "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
 
         analyze(collection, dataTables.resolve("orders-2"), "acme/orders-service", "orders-service");
 
@@ -455,7 +513,7 @@ class UpdateOrganizationalPrethinkContextTest {
      */
     @Test
     void collectsIntoTheDirectoryTheRunStartedInWhenNoTargetIsNamed() {
-        assertThat(new UpdateOrganizationalPrethinkContext(null, null, null, null, null)
+        assertThat(new UpdateOrganizationalPrethinkContext(null, null, null, null, null, null)
           .getDescriptor().getOptions())
           .filteredOn(option -> "targetDirectory".equals(option.getName()))
           .singleElement()
@@ -475,7 +533,7 @@ class UpdateOrganizationalPrethinkContextTest {
     void dropsCatalogedTablesThatAreNoLongerInTheCollection(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
         run(dataTables.resolve("orders"), "acme/orders-service",
           List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest")),
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
         Files.delete(collection.resolve(".moderne/context/test-mapping.csv"));
 
         // Analyzed again by a composite that no longer produces it at all, so the sweep,
@@ -490,18 +548,201 @@ class UpdateOrganizationalPrethinkContextTest {
           .doesNotContain("test-mapping.csv");
     }
 
+    /**
+     * Tables are combined by class, and classes in different packages share
+     * simple names -- {@code VulnerabilityReport} is declared for C#, Node.js and
+     * Python alike -- so a simple name alone would merge two tables into one file
+     * and drop one table's rows.
+     */
+    @Test
+    void keepsTablesThatShareASimpleNameApart(@TempDir Path collection, @TempDir Path dataTables,
+                                              @TempDir Path artifact) throws Exception {
+        Class<?> foreign = table(artifact, "foreign", "ServiceEndpoints", "Foreign endpoints");
+        run(dataTables, "acme/orders-service",
+          List.of(new PopulateArchitecture("orders-service"), new PopulateTable(foreign, "foreign-row")),
+          organizational(collection));
+
+        assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
+          .as("the first table by fully qualified name keeps the short file name")
+          .contains("github.com/acme/orders-service@main,foreign-row")
+          .doesNotContain("OrdersServiceController");
+        assertThat(read(collection.resolve(".moderne/context/org.openrewrite.prethink.table.ServiceEndpoints.csv")))
+          .as("the other is combined into a file of its own, named for its class, with none of its rows lost")
+          .contains("endpoint:com.example.OrdersServiceController");
+        assertThat(read(collection.resolve(".moderne/context/tables.csv")))
+          .contains("service-endpoints.csv,foreign.ServiceEndpoints")
+          .contains("org.openrewrite.prethink.table.ServiceEndpoints.csv,org.openrewrite.prethink.table.ServiceEndpoints");
+    }
+
+    /**
+     * The catalog decides which file a table owns, so a table that first reaches
+     * the collection under its short name keeps it, whichever other table with
+     * the same simple name a later repository brings.
+     */
+    @Test
+    void aTableKeepsTheFileItWasFirstCombinedInto(@TempDir Path collection, @TempDir Path dataTables,
+                                                  @TempDir Path artifact) throws Exception {
+        Class<?> foreign = table(artifact, "foreign", "ServiceEndpoints", "Foreign endpoints");
+        run(dataTables.resolve("first"), "acme/orders-service",
+          List.of(new PopulateTable(foreign, "foreign-row")), organizational(collection));
+        run(dataTables.resolve("second"), "acme/shipping-service",
+          List.of(new PopulateArchitecture("shipping-service")), organizational(collection));
+
+        assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
+          .contains("github.com/acme/orders-service@main,foreign-row")
+          .doesNotContain("ShippingServiceController");
+        assertThat(read(collection.resolve(
+          ".moderne/context/org.openrewrite.prethink.table.ServiceEndpoints.csv")))
+          .contains("endpoint:com.example.ShippingServiceController");
+    }
+
+    @Test
+    void neverCombinesATableIntoTheCollectionsOwnIndexes(@TempDir Path collection, @TempDir Path dataTables,
+                                                        @TempDir Path artifact) throws Exception {
+        Class<?> repositories = table(artifact, "foreign", "Repositories", "Repositories");
+        run(dataTables, "acme/orders-service",
+          List.of(new PopulateArchitecture("orders-service"), new PopulateTable(repositories, "a-row")),
+          organizational(collection));
+
+        assertThat(read(collection.resolve(".moderne/context/repositories.csv")))
+          .as("the index of repositories is still that")
+          .startsWith("Repository,Organization,Path,")
+          .doesNotContain("a-row");
+        assertThat(read(collection.resolve(".moderne/context/foreign.Repositories.csv"))).contains("a-row");
+    }
+
+    /**
+     * Every run records rewrite's own bookkeeping -- which files a recipe changed,
+     * how long it took -- which says nothing about the code and changes on every
+     * run.
+     */
+    @Test
+    void leavesRecipeRunBookkeepingOut(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        run(dataTables, "acme/orders-service",
+          List.of(new PopulateArchitecture("orders-service"), new ChangeText("changed")),
+          organizational(collection));
+
+        assertThat(collection.resolve(".moderne/context/sources-file-results.csv")).doesNotExist();
+        assertThat(collection.resolve(".moderne/context/recipe-run-stats.csv")).doesNotExist();
+        assertThat(collection.resolve(".moderne/context/service-endpoints.csv")).exists();
+    }
+
+    @Test
+    void reExportingAnUnchangedRepositoryChangesNothing(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        analyze(collection, dataTables.resolve("orders-1"), "acme/orders-service", "orders-service");
+        analyze(collection, dataTables.resolve("shipping"), "acme/shipping-service", "shipping-service");
+        String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
+        String repositories = read(collection.resolve(".moderne/context/repositories.csv"));
+
+        analyze(collection, dataTables.resolve("orders-2"), "acme/orders-service", "orders-service");
+
+        assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
+          .as("rows stay ordered by repository rather than moving the re-exported one to the end")
+          .isEqualTo(endpoints);
+        assertThat(read(collection.resolve(".moderne/context/repositories.csv"))).isEqualTo(repositories);
+    }
+
+    @Test
+    void ordersRowsByRepositoryWhateverOrderTheyAreAnalyzedIn(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        analyze(collection, dataTables.resolve("shipping"), "acme/shipping-service", "shipping-service");
+        analyze(collection, dataTables.resolve("orders"), "acme/orders-service", "orders-service");
+
+        String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
+        assertThat(endpoints.indexOf("github.com/acme/orders-service@main,"))
+          .isLessThan(endpoints.indexOf("github.com/acme/shipping-service@main,"));
+    }
+
+    /**
+     * A repository deleted, archived or renamed is never analyzed again, so its
+     * rows can only leave the collection when an export is told which
+     * repositories still belong.
+     */
+    @Test
+    void prunesRepositoriesNoLongerInTheCollection(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        analyze(collection, dataTables.resolve("orders"), "acme/orders-service", "orders-service");
+        run(dataTables.resolve("retired"), "acme/retired-service",
+          List.of(new PopulateArchitecture("retired-service"), new PopulateTestMapping("RetiredTest")),
+          organizational(collection));
+
+        analyze(dataTables.resolve("shipping"), "acme/shipping-service", "shipping-service",
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null,
+            List.of("github.com/acme/orders-service", "github.com/acme/shipping-service@main")));
+
+        String endpoints = read(collection.resolve(".moderne/context/service-endpoints.csv"));
+        assertThat(endpoints)
+          .doesNotContain("retired-service")
+          .contains("github.com/acme/orders-service@main,")
+          .contains("github.com/acme/shipping-service@main,");
+        assertThat(read(collection.resolve(".moderne/context/repositories.csv"))).doesNotContain("retired-service");
+        assertThat(collection.resolve(".moderne/context/test-mapping.csv"))
+          .as("a table only the pruned repository filled goes with it")
+          .doesNotExist();
+        assertThat(read(collection.resolve(".moderne/context/tables.csv"))).doesNotContain("test-mapping.csv");
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/retired-service@main.json"))
+          .doesNotExist();
+        assertThat(collection.resolve(".moderne/context/architecture/github.com/acme/orders-service@main.json"))
+          .exists();
+    }
+
+    @Test
+    void prunesNothingWhenNoRepositoriesAreListed(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        analyze(collection, dataTables.resolve("orders"), "acme/orders-service", "orders-service");
+        analyze(collection, dataTables.resolve("shipping"), "acme/shipping-service", "shipping-service");
+
+        assertThat(read(collection.resolve(".moderne/context/service-endpoints.csv")))
+          .contains("github.com/acme/orders-service@main,")
+          .contains("github.com/acme/shipping-service@main,");
+    }
+
+    /**
+     * Two contexts can claim one table; which one it is filed under must not
+     * depend on the order the store happens to list its tables in.
+     */
+    @Test
+    void filesATableTwoContextsClaimUnderTheFirstByName(@TempDir Path collection, @TempDir Path dataTables) throws IOException {
+        run(dataTables, "acme/orders-service",
+          List.of(new PopulateArchitecture("orders-service"), new PopulateTestMapping("OrdersControllerTest"),
+            new ExportContext("Zeta", "Last", "Claims test mapping second by name.",
+              List.of("org.openrewrite.prethink.table.TestMapping")),
+            new ExportContext("Alpha", "First", "Claims test mapping first by name.",
+              List.of("org.openrewrite.prethink.table.TestMapping"))),
+          organizational(collection));
+
+        assertThat(read(collection.resolve(".moderne/context/tables.csv")))
+          .contains("test-mapping.csv,org.openrewrite.prethink.table.TestMapping,Test mapping")
+          .contains(",Alpha");
+        assertThat(collection.resolve(".moderne/context/alpha.md")).exists();
+        assertThat(collection.resolve(".moderne/context/zeta.md")).doesNotExist();
+    }
+
     @Test
     void repositoryNamesAreSafeToUseAsPaths() {
-        assertThat(OrganizationalContext.sanitize("acme/orders-service")).isEqualTo("acme/orders-service");
-        assertThat(OrganizationalContext.sanitize("git@github.com:acme/orders.git"))
-          .isEqualTo("git-github.com-acme/orders.git");
-        assertThat(OrganizationalContext.sanitize("../../etc/passwd")).isEqualTo("etc/passwd");
-        assertThat(OrganizationalContext.sanitize("/")).isEqualTo(OrganizationalContext.UNKNOWN_REPOSITORY);
+        assertThat(OrganizationalContext.pathOf("github.com/acme/orders-service@main"))
+          .isEqualTo("github.com/acme/orders-service@main");
+        assertThat(OrganizationalContext.pathOf("../../etc/passwd")).isEqualTo("%2E./%2E./etc/passwd");
+        assertThat(OrganizationalContext.pathOf("acme/foo bar")).isEqualTo("acme/foo%20bar");
+        assertThat(OrganizationalContext.pathOf("host:8080/acme/orders"))
+          .isEqualTo("host%3A8080/acme/orders");
+    }
+
+    /**
+     * Names that a lossy encoding would merge -- a space and a dash, say -- stay
+     * apart, and every file can be traced back to the repository that owns it.
+     */
+    @Test
+    void repositoryPathsAreReversible() {
+        assertThat(OrganizationalContext.pathOf("acme/foo bar"))
+          .isNotEqualTo(OrganizationalContext.pathOf("acme/foo-bar"));
+        for (String repository : List.of("github.com/acme/orders@release/1.x", "acme/foo bar",
+          "../../etc/passwd", "host:8080/acme/%41rders", "acme/ünïcode")) {
+            assertThat(OrganizationalContext.repositoryOfPath(OrganizationalContext.pathOf(repository)))
+              .isEqualTo(repository);
+        }
     }
 
     private RecipeRun analyze(Path collection, Path dataTables, @Nullable String origin, @Nullable String artifactId) {
         return analyze(dataTables, origin, artifactId,
-          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null));
+          new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null));
     }
 
     private RecipeRun analyze(Path dataTables, @Nullable String origin, @Nullable String artifactId, Recipe organizational) {
@@ -513,10 +754,20 @@ class UpdateOrganizationalPrethinkContextTest {
      * to contain, followed by the organizational export.
      */
     private RecipeRun run(Path dataTables, @Nullable String origin, List<Recipe> discovery, Recipe organizational) {
+        return run(dataTables, origin == null ? null : "https://github.com/" + origin + ".git", "main",
+          discovery, organizational);
+    }
+
+    private RecipeRun run(Path dataTables, @Nullable String remote, String branch, List<Recipe> discovery,
+                          Recipe organizational) {
         List<Recipe> recipes = new ArrayList<>(discovery);
         recipes.add(organizational);
         return new CompositeRecipe(recipes)
-          .run(new InMemoryLargeSourceSet(sources(origin)), executionContext(dataTables), 3, 1);
+          .run(new InMemoryLargeSourceSet(sources(remote, branch)), executionContext(dataTables), 3, 1);
+    }
+
+    private Recipe organizational(Path collection) {
+        return new UpdateOrganizationalPrethinkContext(collection.toString(), null, null, null, null, null);
     }
 
     private ExecutionContext executionContext(Path dataTables) {
@@ -530,13 +781,17 @@ class UpdateOrganizationalPrethinkContextTest {
      * derived from.
      */
     private List<SourceFile> sources(@Nullable String origin) {
+        return sources(origin == null ? null : "https://github.com/" + origin + ".git", "main");
+    }
+
+    private List<SourceFile> sources(@Nullable String remote, String branch) {
         PlainText source = PlainText.builder()
           .sourcePath(Path.of("src/main/java/com/example/Controller.java"))
           .text("package com.example;\npublic class Controller {}")
           .build();
-        if (origin != null) {
+        if (remote != null) {
             source = source.withMarkers(Markers.build(List.of(new GitProvenance(
-              Tree.randomId(), "https://github.com/" + origin + ".git", "main", "abc1234", null, null, null))));
+              Tree.randomId(), remote, branch, "abc1234", null, null, null))));
         }
         return List.of(source);
     }
@@ -580,6 +835,37 @@ class UpdateOrganizationalPrethinkContextTest {
         URLClassLoader artifactLoader = new URLClassLoader(
           new URL[]{classes.toUri().toURL()}, DataTable.class.getClassLoader());
         return artifactLoader.loadClass("foreign.ForeignMetrics");
+    }
+
+    /**
+     * A one-column data table compiled into its own directory and loaded by its
+     * own classloader, as {@link #foreignTable} is, with a chosen package and name.
+     */
+    private Class<?> table(Path artifact, String pkg, String name, String displayName) throws Exception {
+        Path source = artifact.resolve(name + ".java");
+        Files.writeString(source, """
+          package %s;
+
+          import org.openrewrite.Column;
+          import org.openrewrite.DataTable;
+          import org.openrewrite.Recipe;
+
+          public class %s extends DataTable<%s.Row> {
+              public %s(Recipe recipe) {
+                  super(recipe, "%s", "Declared by another recipe artifact.");
+              }
+
+              public record Row(@Column(displayName = "Value", description = "A value") String value) {
+              }
+          }
+          """.formatted(pkg, name, name, name, displayName));
+        Path classes = artifact.resolve("classes-" + name);
+        int compiled = ToolProvider.getSystemJavaCompiler().run(null, null, null,
+          "-cp", System.getProperty("java.class.path"), "-d", classes.toString(), source.toString());
+        assertThat(compiled).as("the table compiles").isZero();
+        URLClassLoader loader = new URLClassLoader(
+          new URL[]{classes.toUri().toURL()}, DataTable.class.getClassLoader());
+        return loader.loadClass(pkg + "." + name);
     }
 
     private String read(Path file) throws IOException {
@@ -683,6 +969,44 @@ class UpdateOrganizationalPrethinkContextTest {
                     if (tree instanceof SourceFile sf && sf.getSourcePath().toString().endsWith("Controller.java")) {
                         try {
                             metrics.insertRow(ctx, row.newInstance("com.example.Controller", 42));
+                        } catch (ReflectiveOperationException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    }
+                    return tree;
+                }
+            };
+        }
+    }
+
+    /**
+     * Populates one row of a one-column table compiled by {@link #table}.
+     */
+    @Getter
+    public static class PopulateTable extends Recipe {
+        private final transient DataTable<Object> table;
+        private final transient Constructor<?> row;
+        private final String value;
+
+        @SuppressWarnings("unchecked")
+        public PopulateTable(Class<?> tableClass, String value) throws Exception {
+            this.table = (DataTable<Object>) tableClass.getConstructor(Recipe.class).newInstance(this);
+            this.row = Class.forName(tableClass.getName() + "$Row", false, tableClass.getClassLoader())
+              .getConstructor(String.class);
+            this.value = value;
+        }
+
+        String displayName = "Populate a one-column data table";
+        String description = "Populates a one-column data table declared by another recipe artifact.";
+
+        @Override
+        public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new TreeVisitor<>() {
+                @Override
+                public Tree visit(Tree tree, ExecutionContext ctx) {
+                    if (tree instanceof SourceFile sf && sf.getSourcePath().toString().endsWith("Controller.java")) {
+                        try {
+                            table.insertRow(ctx, row.newInstance(value));
                         } catch (ReflectiveOperationException e) {
                             throw new IllegalStateException(e);
                         }
