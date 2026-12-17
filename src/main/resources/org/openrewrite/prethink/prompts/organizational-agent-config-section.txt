@@ -11,14 +11,14 @@ This directory contains pre-analyzed context for **many repositories at once**, 
 
 ### How this collection is organized
 
-Every CSV here combines the rows of every repository analyzed, and its **first column, `Repository`, says which repository a row came from**. This is the column you filter on to scope a question to one system, group by to compare systems, and join on to follow something across them.
+Every CSV here combines the rows of every repository analyzed, and its **first column, `Repository`, says which repository a row came from**, as `origin/path@branch` (for example `github.com/acme/orders-service@main`). This is the column you filter on to scope a question to one system, group by to compare systems, and join on to follow something across them.
 
-- `.moderne/context/repositories.csv` — every repository in this collection, with its organization, origin, and branch. Read this first when you do not yet know which repositories exist.
-- `.moderne/context/architecture/<repository>.json` — the FINOS CALM architecture of one repository. `<repository>` is that repository's value in the `Repository` column.
+- `.moderne/context/repositories.csv` — every repository in this collection, with its organization, path, origin, and branch. Read this first when you do not yet know which repositories exist.
+- `.moderne/context/architecture/<repository>.json` — the FINOS CALM architecture of one repository. `<repository>` is that repository's value in the `Repository` column, with any character other than letters, digits, `/`, `.`, `_`, `-` and `@` percent-encoded.
 - Everything else in `.moderne/context/` — combined tables, each described by a `.md` file next to it.
 
 For cross-cutting questions (data flow, deletion, dependencies between services),
-ALWAYS query these context files in parallel on the first turn:
+ALWAYS query those of these context files that exist in parallel on the first turn (the Available Context table below lists what this collection holds):
 - `.moderne/context/calm-architecture.md` — how to read the per-repository architecture documents
 - `.moderne/context/data-assets.csv` — entity fields and data models
 - `.moderne/context/database-connections.csv` — which services own which tables
@@ -52,7 +52,7 @@ DuckDB can query CSV files directly with no setup:
 duckdb -c "SELECT * FROM '.moderne/context/repositories.csv'"
 
 # All POST endpoints in one repository
-duckdb -c "SELECT * FROM '.moderne/context/service-endpoints.csv' WHERE Repository = 'acme/orders-service' AND \"HTTP method\" = 'POST'"
+duckdb -c "SELECT * FROM '.moderne/context/service-endpoints.csv' WHERE Repository = 'github.com/acme/orders-service@main' AND \"HTTP method\" = 'POST'"
 
 # Which repositories expose an endpoint mentioning orders, and how many each?
 duckdb -c "SELECT Repository, count(*) FROM '.moderne/context/service-endpoints.csv' WHERE Path LIKE '%order%' GROUP BY Repository ORDER BY 2 DESC"
@@ -69,7 +69,7 @@ Import CSV into memory and query (available on most systems):
 
 ```bash
 sqlite3 :memory: -cmd ".mode csv" -cmd ".import .moderne/context/service-endpoints.csv endpoints" \
-  "SELECT * FROM endpoints WHERE Repository = 'acme/orders-service' AND [HTTP method] = 'POST'"
+  "SELECT * FROM endpoints WHERE Repository = 'github.com/acme/orders-service@main' AND [HTTP method] = 'POST'"
 ```
 
 #### Option 3: Grep (Last Resort)

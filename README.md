@@ -85,12 +85,19 @@ across the whole organization:
     ├── test-coverage.md                          one markdown per context, as in a single repository
     ├── codebase-context.md                       whatever no context claimed
     ├── calm-architecture.md                      how to read the per-repository diagrams
-    └── architecture/<organization>/<repo>.json   each repository's FINOS CALM architecture
+    └── architecture/<origin>/<path>@<branch>.json   each repository's FINOS CALM architecture
 ```
 
-Every combined CSV carries a leading `Repository` column identifying where a row came from, so an agent can
-scope a question to one system, compare systems, or follow an interaction between them. Re-analyzing a
-repository replaces exactly that repository's rows, so the collection can be refreshed one repository at a time.
+Every combined CSV carries a leading `Repository` column identifying where a row came from, as
+`origin/path@branch` (such as `github.com/acme/orders-service@main`), so an agent can scope a question to one
+system, compare systems, or follow an interaction between them. The same path on two hosts, and two branches of
+one repository, are kept apart. A repository without a git remote has to be named with `repositoryName`.
+Re-analyzing a repository replaces exactly that repository's rows, so the collection can be refreshed one
+repository at a time, and rows stay ordered by repository, so re-analyzing an unchanged one changes no file.
+
+A repository that is deleted, archived, or renamed is never analyzed again, so its rows stay until an export is
+told which repositories still belong: list them in `retainRepositories`, by `Repository` value or by origin and
+path alone, and every export removes the rows and architecture of any other.
 
 `targetDirectory` is optional. With none given the collection is written to the working directory of the process
 running the recipe, so a working set collects into itself:
@@ -104,17 +111,21 @@ Note that this is the directory the run was started from, not the path given to 
 run is analyzed by one process, so there is no per-repository directory to resolve against. Name an absolute
 `targetDirectory` whenever the collection lives somewhere other than where you start the run.
 
-**It combines whatever your composite discovers.** No list of data tables is configured, so the recipe exports
-the tables the run actually produced — architectural discovery, test coverage, code comprehension, or anything
-added later — reading each table's own display name, description, and column schema to document it. Use
-`excludeDataTables` when a composite contains recipes whose tables aren't context worth keeping.
+**It combines what your composite exports.** No list of data tables is configured: the recipe exports the tables
+the composite's `ExportContext` recipes declare — architectural discovery, test coverage, code comprehension, or
+anything added later — reading each table's own display name, description, and column schema to document it. A
+composite with no `ExportContext` exports every table the run produced, other than rewrite's own run bookkeeping
+(`org.openrewrite.table`). Use `excludeDataTables` to leave out more. Each table is combined into a file named
+for it, such as `service-endpoints.csv`; when two tables share a simple name, the one that reaches the collection
+second is named for its fully qualified class instead, and `tables.csv` records which file holds which table.
 
 **It groups them the way your composite does.** Each `ExportContext` records which tables its context is made of
 in the `ContextTables` data table, so the collection can document those same contexts — one markdown per context,
 just as in a single repository — instead of one entry covering everything. The grouping is catalogued in
 `contexts.csv` so it survives runs that don't rediscover it: a repository analyzed by a narrower composite leaves
 the other contexts alone, and a context nothing backs any more is removed along with its markdown. Tables that
-no context claims are documented together in the collection's own context.
+no context claims, from repositories analyzed by a composite that declares none, are documented together in the
+collection's own context.
 
 The repositories analyzed are left unchanged: the collection is written directly to the filesystem rather than
 expressed as source file changes, so there is no diff to review or commit. Use
