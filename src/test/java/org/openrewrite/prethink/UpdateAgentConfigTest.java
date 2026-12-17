@@ -17,6 +17,8 @@ package org.openrewrite.prethink;
 
 import org.junit.jupiter.api.Test;
 import org.openrewrite.DocumentExample;
+import org.openrewrite.Tree;
+import org.openrewrite.marker.GitProvenance;
 import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.RewriteTest;
 
@@ -77,7 +79,7 @@ class UpdateAgentConfigTest implements RewriteTest {
                 .contains("IMPORTANT: Before exploring source code")
                 .contains("search for existing shared code")
                 .contains("A missing row does NOT prove that nothing exists")
-                .contains("use only those that")
+                .contains("Only files that exist in this repository are listed")
                 .doesNotContain("searching multiple source files")
                 .contains("### Usage Pattern")
                 // Verify original content preserved
@@ -586,6 +588,63 @@ class UpdateAgentConfigTest implements RewriteTest {
               This is my project.
               """,
             spec -> spec.path("CLAUDE.md")
+          )
+        );
+    }
+
+    @Test
+    void namesOnlyDataFilesThatTheContextDocuments() {
+        rewriteRun(
+          text(
+            //language=Markdown
+            """
+              # Service Endpoints
+
+              ## HTTP endpoints exposed by the application
+
+              ## Data Tables
+
+              ### Service endpoints
+
+              **File:** [`service-endpoints.csv`](service-endpoints.csv)
+              """,
+            spec -> spec.path(".moderne/context/service-endpoints.md")
+          ),
+          text(
+            "# Project\n",
+            spec -> spec.path("CLAUDE.md").after(after ->
+              assertThat(after)
+                .contains("`.moderne/context/service-endpoints.csv`")
+                .doesNotContain("database-connections.csv")
+                .doesNotContain("messaging-connections.csv")
+                .doesNotContain("method-descriptions")
+                .doesNotContain("Test summary")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void recordsTheCommitTheContextCameFrom() {
+        GitProvenance git = new GitProvenance(Tree.randomId(), "https://github.com/acme/app", "main",
+          "0123456789abcdef0123456789abcdef01234567", null, null, null);
+        rewriteRun(
+          text(
+            //language=Markdown
+            """
+              # Test Coverage
+
+              ## Maps test methods to implementation methods they verify
+              """,
+            spec -> spec.path(".moderne/context/test-coverage.md").markers(git)
+          ),
+          text(
+            "# Project\n",
+            spec -> spec.path("CLAUDE.md").markers(git).after(after ->
+              assertThat(after)
+                .contains("0123456789abcdef0123456789abcdef01234567")
+                .contains("git rev-parse HEAD")
+                .actual())
           )
         );
     }
