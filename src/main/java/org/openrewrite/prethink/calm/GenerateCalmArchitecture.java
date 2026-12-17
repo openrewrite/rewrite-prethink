@@ -356,7 +356,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             if (projectMetadata.isEmpty()) {
                 return;
             }
-            ProjectMetadata.Row project = projectMetadata.get(0);
+            ProjectMetadata.Row project = rootProject(projectMetadata);
             systemNodeId = toKebabCase(project.getArtifactId());
 
             String systemName = project.getName() != null ? project.getName() : project.getArtifactId();
@@ -364,6 +364,14 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                     "System containing " + project.getArtifactId() + " services";
 
             addNode(new CalmNode(systemNodeId, "system", systemName, systemDescription, null));
+        }
+
+        private String uniqueNodeId(String id) {
+            String candidate = id;
+            for (int n = 2; usedNodeIds.contains(candidate); n++) {
+                candidate = id + "-" + n;
+            }
+            return candidate;
         }
 
         void addServiceNodes(List<ServiceEndpoints.Row> endpoints) {
@@ -380,8 +388,8 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (classEndpoints == null || classEndpoints.isEmpty()) {
                     continue;
                 }
-                String simpleName = serviceClass.substring(serviceClass.lastIndexOf('.') + 1);
-                String nodeId = toKebabCase(simpleName);
+                String simpleName = serviceLabel(serviceClass);
+                String nodeId = uniqueNodeId(toKebabCase(withoutRouteFileExtension(simpleName)));
                 serviceClassToId.put(serviceClass, nodeId);
 
                 List<CalmInterface> interfaces = singletonList(new CalmInterface(nodeId + "-api", serverPort));
@@ -785,6 +793,50 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         }
     }
 
+    /**
+     * The project the architecture describes: the one nearest the repository root, so a workspace
+     * is described by its root package rather than whichever sub-package was read first. Ties go to
+     * the project that declares more modules, then to the path, so the choice is stable.
+     */
+    static ProjectMetadata.Row rootProject(List<ProjectMetadata.Row> projects) {
+        return projects.stream()
+                .min(Comparator
+                        .comparingInt((ProjectMetadata.Row p) -> depth(p.getSourcePath()))
+                        .thenComparing(p -> -(p.getModuleCount() == null ? 0 : p.getModuleCount()))
+                        .thenComparing(p -> p.getSourcePath() == null ? "" : p.getSourcePath()))
+                .orElseThrow(IllegalArgumentException::new);
+    }
+
+    private static int depth(@Nullable String path) {
+        if (path == null) {
+            return Integer.MAX_VALUE;
+        }
+        int depth = 0;
+        for (char c : path.toCharArray()) {
+            if (c == '/' || c == '\\') {
+                depth++;
+            }
+        }
+        return depth;
+    }
+
+    /**
+     * A service's display name. Java and similar languages name the class; file-routed frameworks
+     * (Next.js) name the route file, and cutting that at its last dot would leave only the extension.
+     */
+    static String serviceLabel(String serviceClass) {
+        if (serviceClass.indexOf('/') >= 0 || serviceClass.indexOf('\\') >= 0) {
+            return serviceClass.replace('\\', '/');
+        }
+        return serviceClass.substring(serviceClass.lastIndexOf('.') + 1);
+    }
+
+    private static String withoutRouteFileExtension(String label) {
+        int slash = label.lastIndexOf('/');
+        int dot = label.lastIndexOf('.');
+        return slash >= 0 && dot > slash ? label.substring(0, dot) : label;
+    }
+
     private String toKebabCase(@Nullable String input) {
         if (input == null) {
             return "unknown";
@@ -797,14 +849,18 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                     result.append('-');
                 }
                 result.append(Character.toLowerCase(c));
-            } else if (c == ' ' || c == '_') {
-                if (result.length() > 0 && result.charAt(result.length() - 1) != '-') {
-                    result.append('-');
-                }
-            } else {
+            } else if (Character.isLetterOrDigit(c) && c < 128) {
                 result.append(c);
+            } else if (result.length() > 0 && result.charAt(result.length() - 1) != '-') {
+                // Anything else (spaces, '@', '/', '?', ':') separates words. An id may only hold
+                // plain characters, or diagram renderers cannot parse it.
+                result.append('-');
             }
         }
-        return result.toString();
+        int end = result.length();
+        while (end > 0 && result.charAt(end - 1) == '-') {
+            end--;
+        }
+        return end == 0 ? "unknown" : result.substring(0, end);
     }
 }

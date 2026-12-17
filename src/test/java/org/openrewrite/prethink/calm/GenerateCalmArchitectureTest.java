@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.openrewrite.*;
 import org.openrewrite.internal.InMemoryLargeSourceSet;
 import org.openrewrite.prethink.table.DatabaseConnections;
+import org.openrewrite.prethink.table.ProjectMetadata;
 import org.openrewrite.prethink.table.ServiceEndpoints;
 import org.openrewrite.test.RewriteTest;
 import org.openrewrite.text.PlainText;
@@ -319,6 +320,66 @@ class GenerateCalmArchitectureTest implements RewriteTest {
                   // Connects relationship was created via sibling package matching
                   .contains("order-controller-to-order-db")
                   .contains("\"connects\"").actual())
+          )
+        );
+    }
+
+    /// Stands in for a Node workspace: two sub-packages found before the root, and file-based routes.
+    public static class PopulateWorkspaceFileRoutes extends Recipe {
+        transient ProjectMetadata projectMetadata = new ProjectMetadata(this);
+        transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
+
+        @Getter
+        final String displayName = "Populate a workspace's file routes";
+
+        @Getter
+        final String description = "Populates ProjectMetadata and ServiceEndpoints for testing.";
+
+        @Override
+        public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new TreeVisitor<Tree, ExecutionContext>() {
+                @Override
+                public Tree preVisit(Tree tree, ExecutionContext ctx) {
+                    stopAfterPreVisit();
+                    projectMetadata.insertRow(ctx, new ProjectMetadata.Row(
+                      "codegen-plugins/filters/package.json", "@acme/codegen-plugin", null,
+                      "@acme/codegen-plugin", "A codegen plugin", "1.0.0", null, null));
+                    projectMetadata.insertRow(ctx, new ProjectMetadata.Row(
+                      "package.json", "app", null, "app", "The app", "0.1.0", null, 1));
+                    for (String[] route : new String[][]{
+                      {"pages/api/health.ts", "/api/health"},
+                      {"pages/api/auth/[...nextauth].ts", "/api/auth/{...nextauth}"}}) {
+                        serviceEndpoints.insertRow(ctx, new ServiceEndpoints.Row(
+                          "endpoint:" + route[0], route[0], route[0], "handler", "ALL", route[1],
+                          null, null, "Next.js", "handler"));
+                    }
+                    return tree;
+                }
+            };
+        }
+    }
+
+    @Test
+    void describesTheRootProjectAndGivesEveryFileRouteItsOwnId() {
+        rewriteRun(
+          spec -> spec
+            .recipes(new PopulateWorkspaceFileRoutes(), new GenerateCalmArchitecture())
+            .expectedCyclesThatMakeChanges(2),
+          text("export {}", spec -> spec.path("index.ts")),
+          text(
+            null,
+            spec -> spec
+              .path(".moderne/context/calm-architecture.json")
+              .after(content -> assertThat(content)
+                // the root package is the system, not the first sub-package
+                .contains("\"unique-id\" : \"app\"")
+                .doesNotContain("codegen")
+                // one service node per route file, with an id made of plain characters
+                .contains("\"unique-id\" : \"pages-api-health\"")
+                .contains("\"unique-id\" : \"pages-api-auth-nextauth\"")
+                .contains("\"name\" : \"pages/api/health.ts\"")
+                .doesNotContain("\"unique-id\" : \"ts\"")
+                .actual())
           )
         );
     }
