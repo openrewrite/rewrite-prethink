@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.openrewrite.*;
 import org.openrewrite.internal.InMemoryLargeSourceSet;
 import org.openrewrite.prethink.table.DatabaseConnections;
+import org.openrewrite.prethink.table.ProjectMetadata;
 import org.openrewrite.prethink.table.ServiceEndpoints;
 import org.openrewrite.test.RewriteTest;
 import org.openrewrite.text.PlainText;
@@ -321,5 +322,212 @@ class GenerateCalmArchitectureTest implements RewriteTest {
                   .contains("\"connects\"").actual())
           )
         );
+    }
+
+    /// Stands in for a Node workspace: two sub-packages found before the root, and file-based routes.
+    public static class PopulateWorkspaceFileRoutes extends Recipe {
+        transient ProjectMetadata projectMetadata = new ProjectMetadata(this);
+        transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
+
+        @Getter
+        final String displayName = "Populate a workspace's file routes";
+
+        @Getter
+        final String description = "Populates ProjectMetadata and ServiceEndpoints for testing.";
+
+        @Override
+        public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new TreeVisitor<Tree, ExecutionContext>() {
+                @Override
+                public Tree preVisit(Tree tree, ExecutionContext ctx) {
+                    stopAfterPreVisit();
+                    projectMetadata.insertRow(ctx, new ProjectMetadata.Row(
+                      "codegen-plugins/filters/package.json", "@acme/codegen-plugin", null,
+                      "@acme/codegen-plugin", "A codegen plugin", "1.0.0", null, null));
+                    projectMetadata.insertRow(ctx, new ProjectMetadata.Row(
+                      "package.json", "app", null, "app", "The app", "0.1.0", null, 1));
+                    for (String[] route : new String[][]{
+                      {"pages/api/health.ts", "/api/health"},
+                      {"pages/api/auth/[...nextauth].ts", "/api/auth/{...nextauth}"}}) {
+                        serviceEndpoints.insertRow(ctx, new ServiceEndpoints.Row(
+                          "endpoint:" + route[0], route[0], route[0], "handler", "ALL", route[1],
+                          null, null, "Next.js", "handler"));
+                    }
+                    return tree;
+                }
+            };
+        }
+    }
+
+    @Test
+    void describesTheRootProjectAndGivesEveryFileRouteItsOwnId() {
+        rewriteRun(
+          spec -> spec
+            .recipes(new PopulateWorkspaceFileRoutes(), new GenerateCalmArchitecture())
+            .expectedCyclesThatMakeChanges(2),
+          text("export {}", spec -> spec.path("index.ts")),
+          text(
+            null,
+            spec -> spec
+              .path(".moderne/context/calm-architecture.json")
+              .after(content -> assertThat(content)
+                // the root package is the system, not the first sub-package
+                .contains("\"unique-id\" : \"app\"")
+                .doesNotContain("codegen")
+                // one service node per route file, with an id made of plain characters
+                .contains("\"unique-id\" : \"pages-api-health\"")
+                .contains("\"unique-id\" : \"pages-api-auth-nextauth\"")
+                .contains("\"name\" : \"pages/api/health.ts\"")
+                .doesNotContain("\"unique-id\" : \"ts\"")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void rootLevelRouteFilesGetDistinctIdsAndNames() {
+        List<String> files = List.of("app.py", "views.py", "server.js", "app.js");
+        List<String> ids = files.stream().map(GenerateCalmArchitecture::serviceId).toList();
+        assertThat(ids).containsExactly("app", "views", "server", "app");
+        assertThat(files.stream().map(GenerateCalmArchitecture::serviceLabel).toList())
+          .containsExactly("app.py", "views.py", "server.js", "app.js")
+          .doesNotHaveDuplicates();
+        // any single-extension root file is a route file, whatever its language
+        for (String file : List.of("app.rb", "server.mts", "worker.cts", "main.swift")) {
+            assertThat(GenerateCalmArchitecture.serviceLabel(file)).isEqualTo(file);
+            assertThat(GenerateCalmArchitecture.serviceId(file)).isEqualTo(file.substring(0, file.indexOf('.')));
+        }
+        // a name with several dots is cut at the final extension only
+        assertThat(files("api.routes.js", "server.dev.ts", "user.routes.mjs", "user.routes.js"))
+          .containsExactly("api-routes", "server-dev", "user-routes", "user-routes");
+        assertThat(GenerateCalmArchitecture.serviceLabel("api.routes.js")).isEqualTo("api.routes.js");
+        // a Java class name is still cut at its package
+        assertThat(GenerateCalmArchitecture.serviceLabel("com.acme.OrderController")).isEqualTo("OrderController");
+        assertThat(GenerateCalmArchitecture.serviceId("OrderController")).isEqualTo("order-controller");
+    }
+
+    private static List<String> files(String... names) {
+        return java.util.Arrays.stream(names).map(GenerateCalmArchitecture::serviceId).toList();
+    }
+
+    @Test
+    void rootRouteFilesWithTheSameStemStayDistinctInTheDocument() {
+        rewriteRun(
+          spec -> spec
+            .recipes(new PopulateRootRouteFiles(), new GenerateCalmArchitecture())
+            .expectedCyclesThatMakeChanges(2),
+          text("x", spec -> spec.path("app.py")),
+          text(
+            null,
+            spec -> spec
+              .path(".moderne/context/calm-architecture.json")
+              .after(content -> assertThat(content)
+                .contains("\"unique-id\" : \"views\"")
+                .contains("\"unique-id\" : \"app-2\"")
+                .contains("\"name\" : \"views.py\"")
+                .contains("\"name\" : \"app.js\"")
+                .doesNotContain("\"unique-id\" : \"py")
+                .doesNotContain("\"unique-id\" : \"js")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void idsHoldOnlyAsciiLettersDigitsAndHyphens() {
+        assertThat(GenerateCalmArchitecture.serviceId("ÉtatController")).isEqualTo("etat-controller");
+        assertThat(GenerateCalmArchitecture.serviceId("Straße"))
+          .matches("[a-z0-9-]+");
+    }
+
+    @Test
+    void rootProjectIsTheOneThatOwnsTheControllers() {
+        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+          "package.json", "lint-tooling", null, null, null, null, null, null);
+        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+          "pom.xml", "shop", null, null, null, null, null, null);
+        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+          "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
+          "list", "GET", "/orders", null, null, "Spring", "list");
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, maven), List.of(endpoint)).getArtifactId())
+          .isEqualTo("shop");
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of(endpoint)).getArtifactId())
+          .isEqualTo("shop");
+        // with nothing to tell them apart (a messaging-only app), Maven still comes before npm
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, maven), List.of()).getArtifactId())
+          .isEqualTo("shop");
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of()).getArtifactId())
+          .isEqualTo("shop");
+    }
+
+    @Test
+    void rubyAndDotNetBuildFilesOwnTheirEndpoints() {
+        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+          "package.json", "tooling", null, null, null, null, null, null);
+        ProjectMetadata.Row gemfile = new ProjectMetadata.Row(
+          "Gemfile", "sinatra-app", null, null, null, null, null, null);
+        ProjectMetadata.Row csproj = new ProjectMetadata.Row(
+          "Acme.Web.csproj", "dotnet-app", null, null, null, null, null, null);
+        List<ServiceEndpoints.Row> ruby = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            ruby.add(endpointIn("app" + i + ".rb"));
+        }
+        ruby.add(endpointIn("scripts/tool.js"));
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, gemfile), ruby).getArtifactId())
+          .isEqualTo("sinatra-app");
+        List<ServiceEndpoints.Row> dotnet = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            dotnet.add(endpointIn("Controllers/C" + i + ".cs"));
+        }
+        dotnet.add(endpointIn("scripts/tool.js"));
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, csproj), dotnet).getArtifactId())
+          .isEqualTo("dotnet-app");
+    }
+
+    private static ServiceEndpoints.Row endpointIn(String path) {
+        return new ServiceEndpoints.Row("e:" + path, path, path, "h", "GET", "/", null, null, "x", "h");
+    }
+
+    @Test
+    void buildFilesOfUnknownKindOwnNothing() {
+        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+          "pom.xml", "shop", null, null, null, null, null, null);
+        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+          "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
+          "list", "GET", "/orders", null, null, "Spring", "list");
+        for (String other : List.of("Makefile", "Acme.proj")) {
+            ProjectMetadata.Row unknown = new ProjectMetadata.Row(
+              other, "a-" + other, null, null, null, null, null, null);
+            assertThat(GenerateCalmArchitecture.rootProject(List.of(unknown, maven), List.of(endpoint)).getArtifactId())
+              .isEqualTo("shop");
+            assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, unknown), List.of(endpoint)).getArtifactId())
+              .isEqualTo("shop");
+        }
+    }
+
+    /// Two root-level route files that share a stem.
+    public static class PopulateRootRouteFiles extends Recipe {
+        transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
+
+        @Getter
+        final String displayName = "Populate root route files";
+
+        @Getter
+        final String description = "Populates ServiceEndpoints for testing.";
+
+        @Override
+        public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new TreeVisitor<Tree, ExecutionContext>() {
+                @Override
+                public Tree preVisit(Tree tree, ExecutionContext ctx) {
+                    stopAfterPreVisit();
+                    for (String file : new String[]{"app.py", "views.py", "app.js"}) {
+                        serviceEndpoints.insertRow(ctx, new ServiceEndpoints.Row(
+                          "endpoint:" + file, file, file, "handler", "GET", "/", null, null, "Flask", "handler"));
+                    }
+                    return tree;
+                }
+            };
+        }
     }
 }

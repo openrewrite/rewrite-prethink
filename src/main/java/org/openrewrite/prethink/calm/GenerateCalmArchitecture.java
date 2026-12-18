@@ -29,6 +29,7 @@ import org.openrewrite.prethink.table.*;
 import org.openrewrite.text.PlainText;
 
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.*;
 
 import static java.util.Collections.emptyList;
@@ -223,7 +224,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         }
 
         CalmBuilder builder = new CalmBuilder(store);
-        builder.addSystemNode();
+        builder.addSystemNode(endpoints);
         builder.addServiceNodes(endpoints);
         builder.addDataAssetNodes();
         builder.addWebClientNode();
@@ -352,11 +353,11 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             }
         }
 
-        void addSystemNode() {
+        void addSystemNode(List<ServiceEndpoints.Row> endpoints) {
             if (projectMetadata.isEmpty()) {
                 return;
             }
-            ProjectMetadata.Row project = projectMetadata.get(0);
+            ProjectMetadata.Row project = rootProject(projectMetadata, endpoints);
             systemNodeId = toKebabCase(project.getArtifactId());
 
             String systemName = project.getName() != null ? project.getName() : project.getArtifactId();
@@ -364,6 +365,14 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                     "System containing " + project.getArtifactId() + " services";
 
             addNode(new CalmNode(systemNodeId, "system", systemName, systemDescription, null));
+        }
+
+        private String uniqueNodeId(String id) {
+            String candidate = id;
+            for (int n = 2; usedNodeIds.contains(candidate); n++) {
+                candidate = id + "-" + n;
+            }
+            return candidate;
         }
 
         void addServiceNodes(List<ServiceEndpoints.Row> endpoints) {
@@ -380,8 +389,8 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (classEndpoints == null || classEndpoints.isEmpty()) {
                     continue;
                 }
-                String simpleName = serviceClass.substring(serviceClass.lastIndexOf('.') + 1);
-                String nodeId = toKebabCase(simpleName);
+                String simpleName = serviceLabel(serviceClass);
+                String nodeId = uniqueNodeId(serviceId(serviceClass));
                 serviceClassToId.put(serviceClass, nodeId);
 
                 List<CalmInterface> interfaces = singletonList(new CalmInterface(nodeId + "-api", serverPort));
@@ -785,26 +794,181 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         }
     }
 
-    private String toKebabCase(@Nullable String input) {
+    /**
+     * The project the architecture describes. The one nearest the repository root, so a workspace
+     * is described by its root package rather than whichever sub-package was read first. Among
+     * projects at the same depth, the one that owns the most endpoints wins (a build file owns the
+     * endpoints under its directory written in its language, so a Maven app beats the npm package
+     * that only carries its frontend tooling; a build file of a kind not listed owns nothing). Still
+     * tied, Maven and Gradle come before every other build tool, then the one declaring more
+     * modules, then the path, so the choice does not depend on the order the rows were read.
+     */
+    static ProjectMetadata.Row rootProject(List<ProjectMetadata.Row> projects, List<ServiceEndpoints.Row> endpoints) {
+        return projects.stream()
+                .min(Comparator
+                        .comparingInt((ProjectMetadata.Row p) -> depth(p.getSourcePath()))
+                        .thenComparing(p -> -ownedEndpoints(p, endpoints))
+                        .thenComparing(GenerateCalmArchitecture::buildToolRank)
+                        .thenComparing(p -> -(p.getModuleCount() == null ? 0 : p.getModuleCount()))
+                        .thenComparing(p -> p.getSourcePath() == null ? "" : p.getSourcePath()))
+                .orElseThrow(IllegalArgumentException::new);
+    }
+
+    private static long ownedEndpoints(ProjectMetadata.Row project, List<ServiceEndpoints.Row> endpoints) {
+        String buildFile = project.getSourcePath() == null ? "" : project.getSourcePath().replace('\\', '/');
+        int slash = buildFile.lastIndexOf('/');
+        String dir = slash < 0 ? "" : buildFile.substring(0, slash + 1);
+        String language = languageOfBuildFile(buildFile.substring(slash + 1));
+        return endpoints.stream()
+                .filter(e -> e != null && e.getSourcePath() != null)
+                .filter(e -> {
+                    String path = e.getSourcePath().replace('\\', '/');
+                    String endpointLanguage = languageOfSource(path);
+                    // a build file or source file of a kind not listed owns nothing
+                    return path.startsWith(dir) && !language.isEmpty() && language.equals(endpointLanguage);
+                })
+                .count();
+    }
+
+    private static int buildToolRank(ProjectMetadata.Row project) {
+        String path = project.getSourcePath() == null ? "" : project.getSourcePath().replace('\\', '/');
+        return "jvm".equals(languageOfBuildFile(path.substring(path.lastIndexOf('/') + 1))) ? 0 : 1;
+    }
+
+    private static String languageOfBuildFile(String name) {
+        if (name.endsWith(".csproj")) {
+            return "cs";
+        }
+        switch (name) {
+            case "pom.xml":
+            case "build.gradle":
+            case "build.gradle.kts":
+                return "jvm";
+            case "package.json":
+                return "js";
+            case "pyproject.toml":
+            case "setup.py":
+            case "requirements.txt":
+                return "py";
+            case "go.mod":
+                return "go";
+            case "Gemfile":
+                return "rb";
+            case "composer.json":
+                return "php";
+            case "Cargo.toml":
+                return "rs";
+            default:
+                return "";
+        }
+    }
+
+    private static String languageOfSource(String path) {
+        String ext = path.substring(path.lastIndexOf('.') + 1);
+        switch (ext) {
+            case "java":
+            case "kt":
+            case "scala":
+            case "groovy":
+                return "jvm";
+            case "js":
+            case "jsx":
+            case "mjs":
+            case "cjs":
+            case "mts":
+            case "cts":
+            case "ts":
+            case "tsx":
+                return "js";
+            case "py":
+                return "py";
+            case "rb":
+                return "rb";
+            case "cs":
+                return "cs";
+            case "php":
+                return "php";
+            case "rs":
+                return "rs";
+            case "go":
+                return "go";
+            default:
+                return "";
+        }
+    }
+
+    private static int depth(@Nullable String path) {
+        if (path == null) {
+            return Integer.MAX_VALUE;
+        }
+        int depth = 0;
+        for (char c : path.toCharArray()) {
+            if (c == '/' || c == '\\') {
+                depth++;
+            }
+        }
+        return depth;
+    }
+
+    /**
+     * A service's display name. Java and similar languages name the class; file-routed frameworks
+     * (Next.js) name the route file, and cutting that at its last dot would leave only the extension.
+     */
+    static String serviceLabel(String serviceClass) {
+        if (serviceClass.indexOf('/') >= 0 || serviceClass.indexOf('\\') >= 0 || isRootRouteFile(serviceClass)) {
+            return serviceClass.replace('\\', '/');
+        }
+        return serviceClass.substring(serviceClass.lastIndexOf('.') + 1);
+    }
+
+    /**
+     * A file at the repository root, such as {@code app.py} or {@code api.routes.js}: Flask, Express,
+     * Sinatra and Go name a service by its file. Any final extension counts, so no language list is
+     * needed; a Java class name has no lower-case segment after its last dot.
+     */
+    private static boolean isRootRouteFile(String serviceClass) {
+        int dot = serviceClass.lastIndexOf('.');
+        return dot > 0 && dot < serviceClass.length() - 1 && Character.isLowerCase(serviceClass.charAt(dot + 1));
+    }
+
+    /** The id of a service node: plain ASCII letters, digits and hyphens, from the label without its extension. */
+    static String serviceId(String serviceClass) {
+        return toKebabCase(withoutRouteFileExtension(serviceLabel(serviceClass)));
+    }
+
+    private static String withoutRouteFileExtension(String label) {
+        int slash = label.lastIndexOf('/');
+        int dot = label.lastIndexOf('.');
+        boolean isFile = slash >= 0 ? dot > slash : isRootRouteFile(label);
+        return isFile ? label.substring(0, dot) : label;
+    }
+
+    private static String toKebabCase(@Nullable String input) {
         if (input == null) {
             return "unknown";
         }
+        // Fold accents (É to E) so non-ASCII letters never reach an id; what has no ASCII form separates words.
+        String folded = Normalizer.normalize(input, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
         StringBuilder result = new StringBuilder();
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (Character.isUpperCase(c)) {
+        for (int i = 0; i < folded.length(); i++) {
+            char c = folded.charAt(i);
+            if (c < 128 && Character.isUpperCase(c)) {
                 if (i > 0 && result.length() > 0 && result.charAt(result.length() - 1) != '-') {
                     result.append('-');
                 }
                 result.append(Character.toLowerCase(c));
-            } else if (c == ' ' || c == '_') {
-                if (result.length() > 0 && result.charAt(result.length() - 1) != '-') {
-                    result.append('-');
-                }
-            } else {
+            } else if (c < 128 && Character.isLetterOrDigit(c)) {
                 result.append(c);
+            } else if (result.length() > 0 && result.charAt(result.length() - 1) != '-') {
+                // Anything else (spaces, '@', '/', '?', ':') separates words. An id may only hold
+                // plain characters, or diagram renderers cannot parse it.
+                result.append('-');
             }
         }
-        return result.toString();
+        int end = result.length();
+        while (end > 0 && result.charAt(end - 1) == '-') {
+            end--;
+        }
+        return end == 0 ? "unknown" : result.substring(0, end);
     }
 }
