@@ -53,6 +53,10 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
     private static final String CONTEXT_SECTION_MARKER = "<!-- prethink-context -->";
     private static final String CONTEXT_TABLE_PLACEHOLDER = "{{CONTEXT_TABLE}}";
     // Match the full context section including both markers
+    private static final String CONTEXT_FILES_PLACEHOLDER = "{{CONTEXT_FILES}}";
+    // ExportContext writes `**File:**` for one file and `**Files:**` for a table split into pages
+    private static final Pattern DATA_FILE_LINE_PATTERN = Pattern.compile("^\\*\\*Files?:\\*\\* (.*)$");
+    private static final Pattern DATA_FILE_LINK_PATTERN = Pattern.compile("\\[`([^`]+)`\\]");
     private static final Pattern CONTEXT_SECTION_PATTERN = Pattern.compile(
             "<!-- prethink-context -->.*?<!-- /prethink-context -->",
             Pattern.DOTALL
@@ -100,6 +104,34 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         String displayName;
         String shortDescription;
         String contextFile;
+        /**
+         * The data files the context documents, each page of a split table separately.
+         */
+        List<DataFile> dataFiles;
+
+        public ContextEntry(String displayName, String shortDescription, String contextFile) {
+            this(displayName, shortDescription, contextFile, emptyList());
+        }
+
+        public ContextEntry(String displayName, String shortDescription, String contextFile,
+                            List<DataFile> dataFiles) {
+            this.displayName = displayName;
+            this.shortDescription = shortDescription;
+            this.contextFile = contextFile;
+            this.dataFiles = dataFiles;
+        }
+    }
+
+    @Value
+    public static class DataFile {
+        /**
+         * The path from the repository root.
+         */
+        String path;
+        /**
+         * The display name of the table the file holds.
+         */
+        String description;
     }
 
     @Override
@@ -154,7 +186,26 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         }
 
         if (displayName != null && shortDescription != null) {
-            return new ContextEntry(displayName, shortDescription, filePath);
+            String dir = separatorsToUnix(filePath);
+            dir = dir.substring(0, dir.lastIndexOf('/') + 1);
+            List<DataFile> dataFiles = new ArrayList<>();
+            // Each file is labelled with its own table, the `### ` heading above its File(s) line
+            String table = shortDescription;
+            for (String line : lines) {
+                if (line.startsWith("### ")) {
+                    table = line.substring(4).trim();
+                } else if (line.startsWith("## ")) {
+                    table = shortDescription;
+                }
+                Matcher fileLine = DATA_FILE_LINE_PATTERN.matcher(line.trim());
+                if (fileLine.matches()) {
+                    Matcher links = DATA_FILE_LINK_PATTERN.matcher(fileLine.group(1));
+                    while (links.find()) {
+                        dataFiles.add(new DataFile(dir + links.group(1), table));
+                    }
+                }
+            }
+            return new ContextEntry(displayName, shortDescription, filePath, dataFiles);
         }
         return null;
     }
@@ -287,11 +338,28 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         String contextTable = generateContextTable(sorted);
         // Replace the placeholder with the generated table. If the template omits the placeholder,
         // append the table at the end so the context is never silently dropped.
+        String contextFiles = generateContextFiles(sorted);
+        template = contextFiles.isEmpty() ?
+                template.replace(CONTEXT_FILES_PLACEHOLDER + "\n\n", "").replace(CONTEXT_FILES_PLACEHOLDER, "") :
+                template.replace(CONTEXT_FILES_PLACEHOLDER, contextFiles);
         String content = template.contains(CONTEXT_TABLE_PLACEHOLDER) ?
                 template.replace(CONTEXT_TABLE_PLACEHOLDER, contextTable) :
                 template + "\n\n" + contextTable;
 
         return CONTEXT_SECTION_MARKER + "\n" + content + "\n<!-- /prethink-context -->";
+    }
+
+    // Only the files the context markdown documents, since a file is not generated for every repository.
+    // The lead-in belongs to the list, so it is left out when there is nothing to list.
+    private String generateContextFiles(List<ContextEntry> contextEntries) {
+        StringBuilder sb = new StringBuilder();
+        for (ContextEntry entry : contextEntries) {
+            for (DataFile dataFile : entry.getDataFiles()) {
+                sb.append("- `").append(dataFile.getPath()).append("` — ").append(dataFile.getDescription()).append('\n');
+            }
+        }
+        return sb.length() == 0 ? "" :
+                "Only files that exist in this repository are listed:\n" + sb.toString().trim();
     }
 
     private String generateContextTable(List<ContextEntry> contextEntries) {

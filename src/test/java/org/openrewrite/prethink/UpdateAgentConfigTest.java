@@ -17,6 +17,8 @@ package org.openrewrite.prethink;
 
 import org.junit.jupiter.api.Test;
 import org.openrewrite.DocumentExample;
+import org.openrewrite.Tree;
+import org.openrewrite.marker.GitProvenance;
 import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.RewriteTest;
 
@@ -77,7 +79,7 @@ class UpdateAgentConfigTest implements RewriteTest {
                 .contains("IMPORTANT: Before exploring source code")
                 .contains("search for existing shared code")
                 .contains("A missing row does NOT prove that nothing exists")
-                .contains("use only those that")
+                .contains("Only files that exist in this repository are listed")
                 .doesNotContain("searching multiple source files")
                 .contains("### Usage Pattern")
                 // Verify original content preserved
@@ -586,6 +588,170 @@ class UpdateAgentConfigTest implements RewriteTest {
               This is my project.
               """,
             spec -> spec.path("CLAUDE.md")
+          )
+        );
+    }
+
+    @Test
+    void namesOnlyDataFilesThatTheContextDocuments() {
+        rewriteRun(
+          text(
+            //language=Markdown
+            """
+              # Service Endpoints
+
+              ## HTTP endpoints exposed by the application
+
+              ## Data Tables
+
+              ### Service endpoints
+
+              **File:** [`service-endpoints.csv`](service-endpoints.csv)
+              """,
+            spec -> spec.path(".moderne/context/service-endpoints.md")
+          ),
+          text(
+            "# Project\n",
+            spec -> spec.path("CLAUDE.md").after(after ->
+              assertThat(after)
+                .contains("Only files that exist in this repository are listed:\n- `.moderne/context/service-endpoints.csv`")
+                .doesNotContain("database-connections.csv")
+                .doesNotContain("messaging-connections.csv")
+                .doesNotContain("method-descriptions")
+                .doesNotContain("Test summary")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void sectionIsIdenticalWhateverCommitTheContextCameFrom() {
+        // The section is committed with the repository, so a commit in it would change on every run
+        // and could never equal HEAD. Staleness is judged from the history of .moderne/context instead.
+        String[] sections = new String[2];
+        for (int i = 0; i < 2; i++) {
+            int run = i;
+            GitProvenance git = new GitProvenance(Tree.randomId(), "https://github.com/acme/app", "main",
+              (run == 0 ? "0123456789abcdef" : "fedcba9876543210").repeat(2) + "01234567", null, null, null);
+            rewriteRun(
+              text(
+                //language=Markdown
+                """
+                  # Test Coverage
+
+                  ## Maps test methods to implementation methods they verify
+                  """,
+                spec -> spec.path(".moderne/context/test-coverage.md").markers(git)
+              ),
+              text(
+                "# Project\n",
+                spec -> spec.path("CLAUDE.md").markers(git).after(after -> {
+                    assertThat(after)
+                      .doesNotContain("0123456789abcdef")
+                      .doesNotContain("fedcba9876543210")
+                      // no context documents a data file, so there is no list to introduce
+                      .doesNotContain("Only files that exist")
+                      .contains("git log -1 --format=%H -- .moderne/context")
+                      // an empty answer means the context was never committed: unknown, not fresh
+                      .contains("prints nothing")
+                      .contains("treat the context as possibly stale");
+                    sections[run] = after;
+                    return after;
+                })
+              )
+            );
+        }
+        assertThat(sections[0]).isEqualTo(sections[1]);
+    }
+
+    @Test
+    void rerunningOnItsOwnOutputChangesNothing() {
+        String[] generated = new String[1];
+        String context = """
+          # Test Coverage
+
+          ## Maps test methods to implementation methods they verify
+
+          ## Data Tables
+
+          ### Test mapping
+
+          **File:** [`test-mapping.csv`](test-mapping.csv)
+          """;
+        rewriteRun(
+          text(context, spec -> spec.path(".moderne/context/test-coverage.md")),
+          text("# Project\n", spec -> spec.path("CLAUDE.md").after(after -> {
+              generated[0] = after;
+              return after;
+          }))
+        );
+        rewriteRun(
+          text(context, spec -> spec.path(".moderne/context/test-coverage.md")),
+          text(generated[0], spec -> spec.path("CLAUDE.md"))
+        );
+    }
+
+    @Test
+    void labelsEachDataFileWithItsOwnTable() {
+        rewriteRun(
+          text(
+            //language=Markdown
+            """
+              # Architecture
+
+              ## FINOS CALM architecture diagram
+
+              ## Data Tables
+
+              ### Service endpoints
+
+              **File:** [`service-endpoints.csv`](service-endpoints.csv)
+
+              ### Data assets
+
+              **File:** [`data-assets.csv`](data-assets.csv)
+              """,
+            spec -> spec.path(".moderne/context/architecture.md")
+          ),
+          text(
+            "# Project\n",
+            spec -> spec.path("CLAUDE.md").after(after ->
+              assertThat(after)
+                .contains("- `.moderne/context/service-endpoints.csv` — Service endpoints")
+                .contains("- `.moderne/context/data-assets.csv` — Data assets")
+                .doesNotContain("csv` — FINOS CALM")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void listsEveryPageOfASplitTable() {
+        rewriteRun(
+          text(
+            //language=Markdown
+            """
+              # Method Quality
+
+              ## Quality metrics per method
+
+              ## Data Tables
+
+              ### Method quality metrics
+
+              **Files:** [`method-quality-metrics.csv`](method-quality-metrics.csv), [`method-quality-metrics-002.csv`](method-quality-metrics-002.csv)
+
+              _Split across 2 files; read them together (e.g. `method-quality-metrics*.csv`)._
+              """,
+            spec -> spec.path(".moderne/context/method-quality.md")
+          ),
+          text(
+            "# Project\n",
+            spec -> spec.path("CLAUDE.md").after(after ->
+              assertThat(after)
+                .contains("- `.moderne/context/method-quality-metrics.csv` — Method quality metrics")
+                .contains("- `.moderne/context/method-quality-metrics-002.csv` — Method quality metrics")
+                .actual())
           )
         );
     }
