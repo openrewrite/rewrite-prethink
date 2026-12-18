@@ -836,6 +836,9 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
     }
 
     private static String languageOfBuildFile(String name) {
+        if (name.endsWith(".csproj")) {
+            return "cs";
+        }
         switch (name) {
             case "pom.xml":
             case "build.gradle":
@@ -849,6 +852,12 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 return "py";
             case "go.mod":
                 return "go";
+            case "Gemfile":
+                return "rb";
+            case "composer.json":
+                return "php";
+            case "Cargo.toml":
+                return "rs";
             default:
                 return "";
         }
@@ -866,11 +875,21 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             case "jsx":
             case "mjs":
             case "cjs":
+            case "mts":
+            case "cts":
             case "ts":
             case "tsx":
                 return "js";
             case "py":
                 return "py";
+            case "rb":
+                return "rb";
+            case "cs":
+                return "cs";
+            case "php":
+                return "php";
+            case "rs":
+                return "rs";
             case "go":
                 return "go";
             default:
@@ -903,14 +922,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
     }
 
     /**
-     * A file at the repository root, such as {@code app.py} or {@code app.rb}: Flask, Express, Sinatra
-     * and Go name a service by its file. Any single extension counts, so no language list is needed;
-     * a Java class name never has a lower-case segment after its one dot (that is a nested class).
+     * A file at the repository root, such as {@code app.py} or {@code api.routes.js}: Flask, Express,
+     * Sinatra and Go name a service by its file. Any final extension counts, so no language list is
+     * needed; a Java class name has no lower-case segment after its last dot.
      */
     private static boolean isRootRouteFile(String serviceClass) {
-        int dot = serviceClass.indexOf('.');
-        return dot > 0 && dot == serviceClass.lastIndexOf('.') && dot < serviceClass.length() - 1 &&
-                Character.isLowerCase(serviceClass.charAt(dot + 1));
+        int dot = serviceClass.lastIndexOf('.');
+        return dot > 0 && dot < serviceClass.length() - 1 && Character.isLowerCase(serviceClass.charAt(dot + 1));
     }
 
     /** The id of a service node: plain ASCII letters, digits and hyphens, from the label without its extension. */

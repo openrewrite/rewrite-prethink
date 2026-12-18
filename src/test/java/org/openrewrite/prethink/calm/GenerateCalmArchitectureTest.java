@@ -397,9 +397,17 @@ class GenerateCalmArchitectureTest implements RewriteTest {
             assertThat(GenerateCalmArchitecture.serviceLabel(file)).isEqualTo(file);
             assertThat(GenerateCalmArchitecture.serviceId(file)).isEqualTo(file.substring(0, file.indexOf('.')));
         }
+        // a name with several dots is cut at the final extension only
+        assertThat(files("api.routes.js", "server.dev.ts", "user.routes.mjs", "user.routes.js"))
+          .containsExactly("api-routes", "server-dev", "user-routes", "user-routes");
+        assertThat(GenerateCalmArchitecture.serviceLabel("api.routes.js")).isEqualTo("api.routes.js");
         // a Java class name is still cut at its package
         assertThat(GenerateCalmArchitecture.serviceLabel("com.acme.OrderController")).isEqualTo("OrderController");
         assertThat(GenerateCalmArchitecture.serviceId("OrderController")).isEqualTo("order-controller");
+    }
+
+    private static List<String> files(String... names) {
+        return java.util.Arrays.stream(names).map(GenerateCalmArchitecture::serviceId).toList();
     }
 
     @Test
@@ -453,13 +461,41 @@ class GenerateCalmArchitectureTest implements RewriteTest {
     }
 
     @Test
+    void rubyAndDotNetBuildFilesOwnTheirEndpoints() {
+        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+          "package.json", "tooling", null, null, null, null, null, null);
+        ProjectMetadata.Row gemfile = new ProjectMetadata.Row(
+          "Gemfile", "sinatra-app", null, null, null, null, null, null);
+        ProjectMetadata.Row csproj = new ProjectMetadata.Row(
+          "Acme.Web.csproj", "dotnet-app", null, null, null, null, null, null);
+        List<ServiceEndpoints.Row> ruby = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            ruby.add(endpointIn("app" + i + ".rb"));
+        }
+        ruby.add(endpointIn("scripts/tool.js"));
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, gemfile), ruby).getArtifactId())
+          .isEqualTo("sinatra-app");
+        List<ServiceEndpoints.Row> dotnet = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            dotnet.add(endpointIn("Controllers/C" + i + ".cs"));
+        }
+        dotnet.add(endpointIn("scripts/tool.js"));
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, csproj), dotnet).getArtifactId())
+          .isEqualTo("dotnet-app");
+    }
+
+    private static ServiceEndpoints.Row endpointIn(String path) {
+        return new ServiceEndpoints.Row("e:" + path, path, path, "h", "GET", "/", null, null, "x", "h");
+    }
+
+    @Test
     void buildFilesOfUnknownKindOwnNothing() {
         ProjectMetadata.Row maven = new ProjectMetadata.Row(
           "pom.xml", "shop", null, null, null, null, null, null);
         ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
           "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
           "list", "GET", "/orders", null, null, "Spring", "list");
-        for (String other : List.of("Gemfile", "Acme.Web.csproj")) {
+        for (String other : List.of("Makefile", "Acme.proj")) {
             ProjectMetadata.Row unknown = new ProjectMetadata.Row(
               other, "a-" + other, null, null, null, null, null, null);
             assertThat(GenerateCalmArchitecture.rootProject(List.of(unknown, maven), List.of(endpoint)).getArtifactId())
