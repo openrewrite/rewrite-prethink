@@ -75,6 +75,10 @@ class UpdateAgentConfigTest implements RewriteTest {
                 .contains("test-coverage.md")
                 // Check for template content (agent instructions)
                 .contains("IMPORTANT: Before exploring source code")
+                .contains("search for existing shared code")
+                .contains("A missing row does NOT prove that nothing exists")
+                .contains("use only those that")
+                .doesNotContain("searching multiple source files")
                 .contains("### Usage Pattern")
                 // Verify original content preserved
                 .contains("# Project Documentation")
