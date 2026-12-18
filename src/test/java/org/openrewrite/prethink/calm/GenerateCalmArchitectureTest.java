@@ -383,4 +383,91 @@ class GenerateCalmArchitectureTest implements RewriteTest {
           )
         );
     }
+
+    @Test
+    void rootLevelRouteFilesGetDistinctIdsAndNames() {
+        List<String> files = List.of("app.py", "views.py", "server.js", "app.js");
+        List<String> ids = files.stream().map(GenerateCalmArchitecture::serviceId).toList();
+        assertThat(ids).containsExactly("app", "views", "server", "app");
+        assertThat(files.stream().map(GenerateCalmArchitecture::serviceLabel).toList())
+          .containsExactly("app.py", "views.py", "server.js", "app.js")
+          .doesNotHaveDuplicates();
+        // a Java class name is still cut at its package
+        assertThat(GenerateCalmArchitecture.serviceLabel("com.acme.OrderController")).isEqualTo("OrderController");
+        assertThat(GenerateCalmArchitecture.serviceId("OrderController")).isEqualTo("order-controller");
+    }
+
+    @Test
+    void rootRouteFilesWithTheSameStemStayDistinctInTheDocument() {
+        rewriteRun(
+          spec -> spec
+            .recipes(new PopulateRootRouteFiles(), new GenerateCalmArchitecture())
+            .expectedCyclesThatMakeChanges(2),
+          text("x", spec -> spec.path("app.py")),
+          text(
+            null,
+            spec -> spec
+              .path(".moderne/context/calm-architecture.json")
+              .after(content -> assertThat(content)
+                .contains("\"unique-id\" : \"views\"")
+                .contains("\"unique-id\" : \"app-2\"")
+                .contains("\"name\" : \"views.py\"")
+                .contains("\"name\" : \"app.js\"")
+                .doesNotContain("\"unique-id\" : \"py")
+                .doesNotContain("\"unique-id\" : \"js")
+                .actual())
+          )
+        );
+    }
+
+    @Test
+    void idsHoldOnlyAsciiLettersDigitsAndHyphens() {
+        assertThat(GenerateCalmArchitecture.serviceId("ÉtatController")).isEqualTo("etat-controller");
+        assertThat(GenerateCalmArchitecture.serviceId("Straße"))
+          .matches("[a-z0-9-]+");
+    }
+
+    @Test
+    void rootProjectIsTheOneThatOwnsTheControllers() {
+        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+          "package.json", "lint-tooling", null, null, null, null, null, null);
+        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+          "pom.xml", "shop", null, null, null, null, null, null);
+        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+          "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
+          "list", "GET", "/orders", null, null, "Spring", "list");
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, maven), List.of(endpoint)).getArtifactId())
+          .isEqualTo("shop");
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of(endpoint)).getArtifactId())
+          .isEqualTo("shop");
+        // with nothing to tell them apart, the path decides, whatever the order
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of()).getArtifactId())
+          .isEqualTo("lint-tooling");
+    }
+
+    /// Two root-level route files that share a stem.
+    public static class PopulateRootRouteFiles extends Recipe {
+        transient ServiceEndpoints serviceEndpoints = new ServiceEndpoints(this);
+
+        @Getter
+        final String displayName = "Populate root route files";
+
+        @Getter
+        final String description = "Populates ServiceEndpoints for testing.";
+
+        @Override
+        public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new TreeVisitor<Tree, ExecutionContext>() {
+                @Override
+                public Tree preVisit(Tree tree, ExecutionContext ctx) {
+                    stopAfterPreVisit();
+                    for (String file : new String[]{"app.py", "views.py", "app.js"}) {
+                        serviceEndpoints.insertRow(ctx, new ServiceEndpoints.Row(
+                          "endpoint:" + file, file, file, "handler", "GET", "/", null, null, "Flask", "handler"));
+                    }
+                    return tree;
+                }
+            };
+        }
+    }
 }
