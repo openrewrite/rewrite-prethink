@@ -799,14 +799,16 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
      * is described by its root package rather than whichever sub-package was read first. Among
      * projects at the same depth, the one that owns the most endpoints wins (a build file owns the
      * endpoints under its directory written in its language, so a Maven app beats the npm package
-     * that only carries its frontend tooling), then the one declaring more modules, then the path,
-     * so the choice does not depend on the order the rows were read.
+     * that only carries its frontend tooling; a build file of a kind not listed owns nothing). Still
+     * tied, Maven and Gradle come before every other build tool, then the one declaring more
+     * modules, then the path, so the choice does not depend on the order the rows were read.
      */
     static ProjectMetadata.Row rootProject(List<ProjectMetadata.Row> projects, List<ServiceEndpoints.Row> endpoints) {
         return projects.stream()
                 .min(Comparator
                         .comparingInt((ProjectMetadata.Row p) -> depth(p.getSourcePath()))
                         .thenComparing(p -> -ownedEndpoints(p, endpoints))
+                        .thenComparing(GenerateCalmArchitecture::buildToolRank)
                         .thenComparing(p -> -(p.getModuleCount() == null ? 0 : p.getModuleCount()))
                         .thenComparing(p -> p.getSourcePath() == null ? "" : p.getSourcePath()))
                 .orElseThrow(IllegalArgumentException::new);
@@ -822,10 +824,15 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 .filter(e -> {
                     String path = e.getSourcePath().replace('\\', '/');
                     String endpointLanguage = languageOfSource(path);
-                    return path.startsWith(dir) && (language.isEmpty() || endpointLanguage.isEmpty() ||
-                            language.equals(endpointLanguage));
+                    // a build file or source file of a kind not listed owns nothing
+                    return path.startsWith(dir) && !language.isEmpty() && language.equals(endpointLanguage);
                 })
                 .count();
+    }
+
+    private static int buildToolRank(ProjectMetadata.Row project) {
+        String path = project.getSourcePath() == null ? "" : project.getSourcePath().replace('\\', '/');
+        return "jvm".equals(languageOfBuildFile(path.substring(path.lastIndexOf('/') + 1))) ? 0 : 1;
     }
 
     private static String languageOfBuildFile(String name) {
@@ -896,12 +903,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
     }
 
     /**
-     * A source file at the repository root, such as {@code app.py}: Flask, Express and Go name a
-     * service by its file, and a Java class name never ends in a lower-case source extension.
+     * A file at the repository root, such as {@code app.py} or {@code app.rb}: Flask, Express, Sinatra
+     * and Go name a service by its file. Any single extension counts, so no language list is needed;
+     * a Java class name never has a lower-case segment after its one dot (that is a nested class).
      */
     private static boolean isRootRouteFile(String serviceClass) {
-        int dot = serviceClass.lastIndexOf('.');
-        return dot > 0 && !languageOfSource(serviceClass).isEmpty() &&
+        int dot = serviceClass.indexOf('.');
+        return dot > 0 && dot == serviceClass.lastIndexOf('.') && dot < serviceClass.length() - 1 &&
                 Character.isLowerCase(serviceClass.charAt(dot + 1));
     }
 

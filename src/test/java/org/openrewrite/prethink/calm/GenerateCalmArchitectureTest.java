@@ -392,6 +392,11 @@ class GenerateCalmArchitectureTest implements RewriteTest {
         assertThat(files.stream().map(GenerateCalmArchitecture::serviceLabel).toList())
           .containsExactly("app.py", "views.py", "server.js", "app.js")
           .doesNotHaveDuplicates();
+        // any single-extension root file is a route file, whatever its language
+        for (String file : List.of("app.rb", "server.mts", "worker.cts", "main.swift")) {
+            assertThat(GenerateCalmArchitecture.serviceLabel(file)).isEqualTo(file);
+            assertThat(GenerateCalmArchitecture.serviceId(file)).isEqualTo(file.substring(0, file.indexOf('.')));
+        }
         // a Java class name is still cut at its package
         assertThat(GenerateCalmArchitecture.serviceLabel("com.acme.OrderController")).isEqualTo("OrderController");
         assertThat(GenerateCalmArchitecture.serviceId("OrderController")).isEqualTo("order-controller");
@@ -440,9 +445,28 @@ class GenerateCalmArchitectureTest implements RewriteTest {
           .isEqualTo("shop");
         assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of(endpoint)).getArtifactId())
           .isEqualTo("shop");
-        // with nothing to tell them apart, the path decides, whatever the order
+        // with nothing to tell them apart (a messaging-only app), Maven still comes before npm
+        assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, maven), List.of()).getArtifactId())
+          .isEqualTo("shop");
         assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, npm), List.of()).getArtifactId())
-          .isEqualTo("lint-tooling");
+          .isEqualTo("shop");
+    }
+
+    @Test
+    void buildFilesOfUnknownKindOwnNothing() {
+        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+          "pom.xml", "shop", null, null, null, null, null, null);
+        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+          "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
+          "list", "GET", "/orders", null, null, "Spring", "list");
+        for (String other : List.of("Gemfile", "Acme.Web.csproj")) {
+            ProjectMetadata.Row unknown = new ProjectMetadata.Row(
+              other, "a-" + other, null, null, null, null, null, null);
+            assertThat(GenerateCalmArchitecture.rootProject(List.of(unknown, maven), List.of(endpoint)).getArtifactId())
+              .isEqualTo("shop");
+            assertThat(GenerateCalmArchitecture.rootProject(List.of(maven, unknown), List.of(endpoint)).getArtifactId())
+              .isEqualTo("shop");
+        }
     }
 
     /// Two root-level route files that share a stem.
