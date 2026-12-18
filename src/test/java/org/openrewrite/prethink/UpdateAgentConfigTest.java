@@ -651,7 +651,10 @@ class UpdateAgentConfigTest implements RewriteTest {
                       .doesNotContain("fedcba9876543210")
                       // no context documents a data file, so there is no list to introduce
                       .doesNotContain("Only files that exist")
-                      .contains("git log -1 --format=%H -- .moderne/context");
+                      .contains("git log -1 --format=%H -- .moderne/context")
+                      // an empty answer means the context was never committed: unknown, not fresh
+                      .contains("prints nothing")
+                      .contains("treat the context as possibly stale");
                     sections[run] = after;
                     return after;
                 })

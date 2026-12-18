@@ -27,7 +27,7 @@ Do NOT stop after reading a single context file when others are clearly relevant
 
 ### Is the context current?
 
-The context was generated from the sources as of the last commit that changed `.moderne/context/`. Find it with `git log -1 --format=%H -- .moderne/context`, then run `git diff --stat <that commit>..HEAD -- . ':!.moderne'` and treat context for files changed since as possibly stale.
+The context was generated from the sources as of the last commit that changed `.moderne/context/`. Find it with `git log -1 --format=%H -- .moderne/context`, then run `git diff --stat <that commit>..HEAD -- . ':!.moderne'` and treat context for files changed since as possibly stale. If the `git log` command prints nothing, `.moderne/context/` has not been committed (it may be gitignored), so there is no commit to compare with: treat the context as possibly stale and check the source before relying on it.
 
 ### Querying Context Files
 
