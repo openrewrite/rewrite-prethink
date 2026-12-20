@@ -280,7 +280,7 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
                         pageChars = estimatedLength(headers);
                         pageHasRow = false;
                     }
-                    writer.writeRow((Object[]) values);
+                    writer.writeRow(values);
                     pageChars += estimatedLength(values);
                     pageHasRow = true;
                 }
