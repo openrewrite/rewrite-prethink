@@ -36,5 +36,6 @@ public class CalmNode {
 
     String name;
     String description;
-    @Nullable List<CalmInterface> interfaces;
+    @Nullable
+    List<CalmInterface> interfaces;
 }

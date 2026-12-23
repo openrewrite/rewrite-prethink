@@ -25,53 +25,53 @@ public class MethodDescriptions extends DataTable<MethodDescriptions.Row> {
 
     public MethodDescriptions(Recipe recipe) {
         super(recipe, "Method descriptions",
-                "AI-generated descriptions of methods in the codebase.");
+          "AI-generated descriptions of methods in the codebase.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the method.")
+          description = "The path to the source file containing the method.")
         String sourcePath;
 
         @Column(displayName = "Class name",
-                description = "The fully qualified name of the class containing the method.")
+          description = "The fully qualified name of the class containing the method.")
         String className;
 
         @Column(displayName = "Signature",
-                description = "The method signature.")
+          description = "The method signature.")
         String signature;
 
         @Column(displayName = "Checksum",
-                description = "SHA-256 checksum of the method source text for incremental updates.")
+          description = "SHA-256 checksum of the method source text for incremental updates.")
         String checksum;
 
         @Column(displayName = "Description",
-                description = "AI-generated description of what the method does.")
+          description = "AI-generated description of what the method does.")
         String description;
 
         @Column(displayName = "Return value description",
-                description = "AI-generated description of what the method returns.")
+          description = "AI-generated description of what the method returns.")
         @Nullable
         String returnValueDescription;
 
         @Column(displayName = "Technique 1",
-                description = "First technique or library used by this method.")
+          description = "First technique or library used by this method.")
         @Nullable
         String technique1;
 
         @Column(displayName = "Technique 2",
-                description = "Second technique or library used by this method.")
+          description = "Second technique or library used by this method.")
         @Nullable
         String technique2;
 
         @Column(displayName = "Technique 3",
-                description = "Third technique or library used by this method.")
+          description = "Third technique or library used by this method.")
         @Nullable
         String technique3;
 
         @Column(displayName = "Inference time (ms)",
-                description = "Time taken to generate the description in milliseconds.")
+          description = "Time taken to generate the description in milliseconds.")
         long inferenceTimeMs;
     }
 }

@@ -25,31 +25,31 @@ public class SecurityConfiguration extends DataTable<SecurityConfiguration.Row> 
 
     public SecurityConfiguration(Recipe recipe) {
         super(recipe, "Security configuration",
-                "Security configuration including authentication methods, CORS settings, and OAuth2 configuration.");
+          "Security configuration including authentication methods, CORS settings, and OAuth2 configuration.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the security configuration.")
+          description = "The path to the source file containing the security configuration.")
         String sourcePath;
 
         @Column(displayName = "Configuration type",
-                description = "The type of security configuration (WebSecurity, OAuth2, CORS, etc.).")
+          description = "The type of security configuration (WebSecurity, OAuth2, CORS, etc.).")
         String configurationType;
 
         @Column(displayName = "Auth method",
-                description = "Authentication method if detected (Basic, OAuth2, JWT, etc.).")
+          description = "Authentication method if detected (Basic, OAuth2, JWT, etc.).")
         @Nullable
         String authMethod;
 
         @Column(displayName = "Allowed origins",
-                description = "CORS allowed origins if configured.")
+          description = "CORS allowed origins if configured.")
         @Nullable
         String allowedOrigins;
 
         @Column(displayName = "Description",
-                description = "Description of the security configuration.")
+          description = "Description of the security configuration.")
         @Nullable
         String description;
     }

@@ -25,38 +25,38 @@ public class ExternalServiceCalls extends DataTable<ExternalServiceCalls.Row> {
 
     public ExternalServiceCalls(Recipe recipe) {
         super(recipe, "External service calls",
-                "Outbound HTTP/REST calls to external services.");
+          "Outbound HTTP/REST calls to external services.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Entity ID",
-                description = "Unique identifier for this external service entity (format: external:{className}).")
+          description = "Unique identifier for this external service entity (format: external:{className}).")
         String entityId;
 
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the external service call.")
+          description = "The path to the source file containing the external service call.")
         String sourcePath;
 
         @Column(displayName = "Client class",
-                description = "The fully qualified name of the class making the external call.")
+          description = "The fully qualified name of the class making the external call.")
         String clientClass;
 
         @Column(displayName = "Target service",
-                description = "The name or URL of the target external service.")
+          description = "The name or URL of the target external service.")
         String targetService;
 
         @Column(displayName = "Client type",
-                description = "The type of HTTP client used (RestTemplate, WebClient, Feign, etc.).")
+          description = "The type of HTTP client used (RestTemplate, WebClient, Feign, etc.).")
         String clientType;
 
         @Column(displayName = "Protocol",
-                description = "The protocol used (HTTP, HTTPS).")
+          description = "The protocol used (HTTP, HTTPS).")
         @Nullable
         String protocol;
 
         @Column(displayName = "Base URL",
-                description = "The base URL for the external service if configured.")
+          description = "The base URL for the external service if configured.")
         @Nullable
         String baseUrl;
     }

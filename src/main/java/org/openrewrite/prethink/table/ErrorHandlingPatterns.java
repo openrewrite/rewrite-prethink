@@ -25,46 +25,46 @@ public class ErrorHandlingPatterns extends DataTable<ErrorHandlingPatterns.Row> 
 
     public ErrorHandlingPatterns(Recipe recipe) {
         super(recipe, "Error handling patterns",
-                "Error and exception handling patterns detected in the codebase.");
+          "Error and exception handling patterns detected in the codebase.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the source file.")
+          description = "The path to the source file.")
         String sourcePath;
 
         @Column(displayName = "Class name",
-                description = "The class containing the error handling.")
+          description = "The class containing the error handling.")
         @Nullable
         String className;
 
         @Column(displayName = "Method name",
-                description = "The method containing the error handling.")
+          description = "The method containing the error handling.")
         @Nullable
         String methodName;
 
         @Column(displayName = "Pattern type",
-                description = "The type of error handling pattern (try-catch, throws, global-handler, exception-handler-method).")
+          description = "The type of error handling pattern (try-catch, throws, global-handler, exception-handler-method).")
         String patternType;
 
         @Column(displayName = "Exception types",
-                description = "The exception types being handled or thrown.")
+          description = "The exception types being handled or thrown.")
         @Nullable
         String exceptionTypes;
 
         @Column(displayName = "Handling strategy",
-                description = "How the error is handled (log, rethrow, wrap, suppress, propagate, handle, ignore).")
+          description = "How the error is handled (log, rethrow, wrap, suppress, propagate, handle, ignore).")
         @Nullable
         String handlingStrategy;
 
         @Column(displayName = "Logging framework",
-                description = "The logging framework used, if detected.")
+          description = "The logging framework used, if detected.")
         @Nullable
         String loggingFramework;
 
         @Column(displayName = "Log level",
-                description = "The log level used for error logging.")
+          description = "The log level used for error logging.")
         @Nullable
         String logLevel;
     }

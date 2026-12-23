@@ -58,37 +58,37 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
     private static final Pattern DATA_FILE_LINE_PATTERN = Pattern.compile("^\\*\\*Files?:\\*\\* (.*)$");
     private static final Pattern DATA_FILE_LINK_PATTERN = Pattern.compile("\\[`([^`]+)`\\]");
     private static final Pattern CONTEXT_SECTION_PATTERN = Pattern.compile(
-            "<!-- prethink-context -->.*?<!-- /prethink-context -->",
-            Pattern.DOTALL
+      "<!-- prethink-context -->.*?<!-- /prethink-context -->",
+      Pattern.DOTALL
     );
 
     private static final List<String> AGENT_CONFIG_FILES = Arrays.asList(
-            "AGENTS.md",
-            "CLAUDE.md",
-            ".cursorrules",
-            ".github/copilot-instructions.md"
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".cursorrules",
+      ".github/copilot-instructions.md"
     );
 
     @Option(displayName = "Target config files",
-            description = "Which agent config files to update, creating any that do not exist yet. " +
-                    "If not specified, updates all found files, creating `CLAUDE.md` when none exist.",
-            required = false,
-            example = "CLAUDE.md")
+      description = "Which agent config files to update, creating any that do not exist yet. " +
+        "If not specified, updates all found files, creating `CLAUDE.md` when none exist.",
+      required = false,
+      example = "CLAUDE.md")
     @Nullable
     List<String> targetConfigFiles;
 
     @Option(displayName = "Template",
-            description = "The template used to generate the context section. The `{{CONTEXT_TABLE}}` placeholder is " +
-                          "replaced with the generated context table. If not specified, a bundled default template is used.",
-            required = false,
-            example = "## Available Context\n\n{{CONTEXT_TABLE}}")
+      description = "The template used to generate the context section. The `{{CONTEXT_TABLE}}` placeholder is " +
+        "replaced with the generated context table. If not specified, a bundled default template is used.",
+      required = false,
+      example = "## Available Context\n\n{{CONTEXT_TABLE}}")
     @Nullable
     String template;
 
     String displayName = "Update agent configuration files";
 
     String description = "Update coding agent configuration files (CLAUDE.md, .cursorrules, etc.) " +
-               "to include references to Moderne Prethink context files in .moderne/context/.";
+      "to include references to Moderne Prethink context files in .moderne/context/.";
 
     @Value
     public static class Accumulator {
@@ -114,7 +114,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         }
 
         public ContextEntry(String displayName, String shortDescription, String contextFile,
-                            List<DataFile> dataFiles) {
+          List<DataFile> dataFiles) {
             this.displayName = displayName;
             this.shortDescription = shortDescription;
             this.contextFile = contextFile;
@@ -217,9 +217,9 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         // Record context entries to the data table
         for (ContextEntry entry : acc.contextEntries) {
             contextRegistry.insertRow(ctx, new ContextRegistry.Row(
-                    entry.getDisplayName(),
-                    entry.getShortDescription(),
-                    entry.getContextFile()
+              entry.getDisplayName(),
+              entry.getShortDescription(),
+              entry.getContextFile()
             ));
         }
 
@@ -238,7 +238,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
             // Targets specified: create each target that does not exist yet
             for (String target : targets) {
                 boolean exists = acc.foundConfigFiles.stream()
-                        .anyMatch(path -> matchesTarget(path, target));
+                  .anyMatch(path -> matchesTarget(path, target));
                 if (!exists) {
                     generated.add(newConfigFile(target, acc));
                 }
@@ -263,16 +263,16 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
 
     private PlainText newConfigFile(String target, Accumulator acc) {
         return PlainText.builder()
-                .id(Tree.randomId())
-                .sourcePath(Paths.get(separatorsToSystem(target)))
-                .markers(Markers.EMPTY)
-                .text(generateContextSection(acc.contextEntries))
-                .build();
+          .id(Tree.randomId())
+          .sourcePath(Paths.get(separatorsToSystem(target)))
+          .markers(Markers.EMPTY)
+          .text(generateContextSection(acc.contextEntries))
+          .build();
     }
 
     private boolean isConfigFile(String path, String fileName) {
         if (AGENT_CONFIG_FILES.contains(separatorsToUnix(fileName)) ||
-            AGENT_CONFIG_FILES.stream().anyMatch(separatorsToUnix(path)::endsWith)) {
+          AGENT_CONFIG_FILES.stream().anyMatch(separatorsToUnix(path)::endsWith)) {
             return true;
         }
         return targets().stream().anyMatch(target -> matchesTarget(path, target));
@@ -282,8 +282,8 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         String unixPath = separatorsToUnix(path);
         String unixTarget = separatorsToUnix(target);
         return unixPath.equals(unixTarget) ||
-               unixPath.endsWith("/" + unixTarget) ||
-               Paths.get(path).getFileName().toString().equals(unixTarget);
+          unixPath.endsWith("/" + unixTarget) ||
+          Paths.get(path).getFileName().toString().equals(unixTarget);
     }
 
     @Override
@@ -301,7 +301,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
 
                 // Skip if targeting specific files and this isn't one of them
                 if (targetConfigFiles != null && !targetConfigFiles.isEmpty() &&
-                    targetConfigFiles.stream().noneMatch(target -> matchesTarget(path, target))) {
+                  targetConfigFiles.stream().noneMatch(target -> matchesTarget(path, target))) {
                     return text;
                 }
 
@@ -340,11 +340,11 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
         // append the table at the end so the context is never silently dropped.
         String contextFiles = generateContextFiles(sorted);
         template = contextFiles.isEmpty() ?
-                template.replace(CONTEXT_FILES_PLACEHOLDER + "\n\n", "").replace(CONTEXT_FILES_PLACEHOLDER, "") :
-                template.replace(CONTEXT_FILES_PLACEHOLDER, contextFiles);
+          template.replace(CONTEXT_FILES_PLACEHOLDER + "\n\n", "").replace(CONTEXT_FILES_PLACEHOLDER, "") :
+          template.replace(CONTEXT_FILES_PLACEHOLDER, contextFiles);
         String content = template.contains(CONTEXT_TABLE_PLACEHOLDER) ?
-                template.replace(CONTEXT_TABLE_PLACEHOLDER, contextTable) :
-                template + "\n\n" + contextTable;
+          template.replace(CONTEXT_TABLE_PLACEHOLDER, contextTable) :
+          template + "\n\n" + contextTable;
 
         return CONTEXT_SECTION_MARKER + "\n" + content + "\n<!-- /prethink-context -->";
     }
@@ -359,7 +359,7 @@ public class UpdateAgentConfig extends ScanningRecipe<UpdateAgentConfig.Accumula
             }
         }
         return sb.length() == 0 ? "" :
-                "Only files that exist in this repository are listed:\n" + sb.toString().trim();
+          "Only files that exist in this repository are listed:\n" + sb.toString().trim();
     }
 
     private String generateContextTable(List<ContextEntry> contextEntries) {

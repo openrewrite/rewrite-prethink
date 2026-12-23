@@ -25,36 +25,36 @@ public class DependencyUsage extends DataTable<DependencyUsage.Row> {
 
     public DependencyUsage(Recipe recipe) {
         super(recipe, "Dependency usage",
-                "External library dependencies and how they are used in the codebase.");
+          "External library dependencies and how they are used in the codebase.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Library",
-                description = "The GAV coordinates of the library.")
+          description = "The GAV coordinates of the library.")
         String library;
 
         @Column(displayName = "Top-level package",
-                description = "The top-level package of the library.")
+          description = "The top-level package of the library.")
         @Nullable
         String topLevelPackage;
 
         @Column(displayName = "Usage pattern",
-                description = "How the library is typically used.")
+          description = "How the library is typically used.")
         @Nullable
         String usagePattern;
 
         @Column(displayName = "Common classes",
-                description = "Commonly used classes from this library.")
+          description = "Commonly used classes from this library.")
         @Nullable
         String commonClasses;
 
         @Column(displayName = "Import count",
-                description = "Number of files that use this library.")
+          description = "Number of files that use this library.")
         int importCount;
 
         @Column(displayName = "Example usage",
-                description = "An example of how this library is used.")
+          description = "An example of how this library is used.")
         @Nullable
         String exampleUsage;
     }

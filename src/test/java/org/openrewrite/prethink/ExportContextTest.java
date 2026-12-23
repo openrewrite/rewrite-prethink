@@ -70,8 +70,8 @@ class ExportContextTest implements RewriteTest {
         // Test that the recipe handles the case when no DataTables are present
         rewriteRun(
           spec -> spec.afterRecipe(run ->
-              // Should complete without error
-              assertThat(run).isNotNull()),
+            // Should complete without error
+            assertThat(run).isNotNull()),
           // Some source file
           text(
             //language=Markdown
@@ -593,10 +593,10 @@ class ExportContextTest implements RewriteTest {
             spec -> spec
               .path(".moderne/context/test-mapping.csv")
               .after(csv -> assertThat(csv)
-                  .contains("com.example.FooTest")
-                  .contains("testFoo()")
-                  .contains("com.example.BarTest")
-                  .contains("testBar()").actual())
+                .contains("com.example.FooTest")
+                .contains("testFoo()")
+                .contains("com.example.BarTest")
+                .contains("testBar()").actual())
           ),
           // Expect the markdown description file
           text(
@@ -604,9 +604,9 @@ class ExportContextTest implements RewriteTest {
             spec -> spec
               .path(".moderne/context/test-coverage.md")
               .after(md -> assertThat(md)
-                  .contains("# Test Coverage")
-                  .contains("Maps tests to implementations")
-                  .contains("test-mapping.csv").actual())
+                .contains("# Test Coverage")
+                .contains("Maps tests to implementations")
+                .contains("test-mapping.csv").actual())
           )
         );
     }
@@ -681,7 +681,7 @@ class ExportContextTest implements RewriteTest {
 
         assertThat(getRowsCalls.get())
           .as("ExportContext must read each referenced table once per cycle (cycles 2 and 3), " +
-              "not once per visited context file (which was 2*(F+2) = 6 before memoization)")
+            "not once per visited context file (which was 2*(F+2) = 6 before memoization)")
           .isEqualTo(2);
     }
 

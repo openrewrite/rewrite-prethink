@@ -51,17 +51,17 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
     private static final String CALM_SCHEMA = "https://calm.finos.org/release/1.3/meta/calm.json";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+      .enable(SerializationFeature.INDENT_OUTPUT)
+      .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
 
     String displayName = "Generate [CALM](https://calm.finos.org/) architecture";
 
     String description = "Generate a FINOS CALM (Common Architecture Language Model) JSON file " +
-            "from discovered service endpoints, database connections, external service calls, " +
-            "and messaging connections.\n\n" +
-            "This recipe is not meant to be run on its own. It only reads data tables that other " +
-            "Prethink discovery recipes populate first, so it produces nothing useful in isolation. " +
-            "Run it as part of a composite such as `org.openrewrite.prethink.UpdatePrethinkContext`.";
+      "from discovered service endpoints, database connections, external service calls, " +
+      "and messaging connections.\n\n" +
+      "This recipe is not meant to be run on its own. It only reads data tables that other " +
+      "Prethink discovery recipes populate first, so it produces nothing useful in isolation. " +
+      "Run it as part of a composite such as `org.openrewrite.prethink.UpdatePrethinkContext`.";
 
 
     @Override
@@ -115,9 +115,9 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             if (!acc.existingContextPaths.contains(calmPath)) {
                 debug("[CALM DEBUG] cycle 1: generating placeholder to trigger cycle 2");
                 PlainText placeholder = PlainText.builder()
-                        .text("{}")
-                        .sourcePath(calmPath)
-                        .build();
+                  .text("{}")
+                  .sourcePath(calmPath)
+                  .build();
                 return singletonList(placeholder);
             }
         } else {
@@ -127,9 +127,9 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (content != null) {
                     debug("[CALM DEBUG] cycle 2+: generating CALM file at " + calmPath);
                     PlainText calmFile = PlainText.builder()
-                            .text(content)
-                            .sourcePath(calmPath)
-                            .build();
+                      .text(content)
+                      .sourcePath(calmPath)
+                      .build();
                     return singletonList(calmFile);
                 }
                 debug("[CALM DEBUG] cycle 2+: no data, not generating CALM file");
@@ -214,12 +214,12 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         List<MessagingConnections.Row> messaging = getTableRows(store, MessagingConnections.class);
         List<CalmRelationships.Row> methodCalls = getTableRows(store, CalmRelationships.class);
         debug("[CALM DEBUG] endpoints: " + endpoints.size() + ", databases: " + databases.size() +
-              ", externalCalls: " + externalCalls.size() + ", messaging: " + messaging.size() +
-              ", methodCalls: " + methodCalls.size());
+          ", externalCalls: " + externalCalls.size() + ", messaging: " + messaging.size() +
+          ", methodCalls: " + methodCalls.size());
 
         // Don't generate empty architecture files
         if (endpoints.isEmpty() && databases.isEmpty() && externalCalls.isEmpty() &&
-            messaging.isEmpty() && methodCalls.isEmpty()) {
+          messaging.isEmpty() && methodCalls.isEmpty()) {
             return null;
         }
 
@@ -242,15 +242,15 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
     }
 
     private static final Set<String> LEAF_PACKAGE_SEGMENTS = new HashSet<>(Arrays.asList(
-            "controller", "rest", "api", "web",
-            "service", "services",
-            "repository", "repositories", "dao",
-            "model", "domain", "entity", "entities",
-            "dto", "dtos",
-            "config", "configuration",
-            "client", "clients", "feign",
-            "messaging", "listener", "listeners",
-            "producer", "consumer", "event", "events"
+      "controller", "rest", "api", "web",
+      "service", "services",
+      "repository", "repositories", "dao",
+      "model", "domain", "entity", "entities",
+      "dto", "dtos",
+      "config", "configuration",
+      "client", "clients", "feign",
+      "messaging", "listener", "listeners",
+      "producer", "consumer", "event", "events"
     ));
 
     private class CalmBuilder {
@@ -362,7 +362,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
 
             String systemName = project.getName() != null ? project.getName() : project.getArtifactId();
             String systemDescription = project.getDescription() != null ? project.getDescription() :
-                    "System containing " + project.getArtifactId() + " services";
+              "System containing " + project.getArtifactId() + " services";
 
             addNode(new CalmNode(systemNodeId, "system", systemName, systemDescription, null));
         }
@@ -430,30 +430,30 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
 
         void addWebClientNode() {
             boolean hasCorsConfig = securityConfigs.stream()
-                    .anyMatch(sc -> "CORS".equals(sc.getConfigurationType()));
+              .anyMatch(sc -> "CORS".equals(sc.getConfigurationType()));
             if (!hasCorsConfig || serviceNodeIds.isEmpty()) {
                 return;
             }
 
             String webClientNodeId = "web-client";
             String origins = securityConfigs.stream()
-                    .filter(sc -> "CORS".equals(sc.getConfigurationType()) && sc.getAllowedOrigins() != null)
-                    .map(SecurityConfiguration.Row::getAllowedOrigins)
-                    .findFirst()
-                    .orElse("configured origins");
+              .filter(sc -> "CORS".equals(sc.getConfigurationType()) && sc.getAllowedOrigins() != null)
+              .map(SecurityConfiguration.Row::getAllowedOrigins)
+              .findFirst()
+              .orElse("configured origins");
 
             addNode(new CalmNode(webClientNodeId, "webclient", "Web Client",
-                    "Web application client accessing the API from " + origins, null));
+              "Web application client accessing the API from " + origins, null));
 
             String primaryServiceId = serviceNodeIds.get(0);
             addRelationship(new CalmRelationship(
-                    webClientNodeId + "-interacts-" + primaryServiceId,
-                    new CalmRelationshipType(
-                            null,
-                            null,
-                            new CalmRelationshipType.Interacts(webClientNodeId, singletonList(primaryServiceId))
-                    ),
-                    serverProtocol
+              webClientNodeId + "-interacts-" + primaryServiceId,
+              new CalmRelationshipType(
+                null,
+                null,
+                new CalmRelationshipType.Interacts(webClientNodeId, singletonList(primaryServiceId))
+              ),
+              serverProtocol
             ));
         }
 
@@ -476,7 +476,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
 
                 String dbType = db.getDatabaseType() != null ? db.getDatabaseType() : "SQL";
                 addNode(new CalmNode(nodeId, "database", db.getEntityName() + " Store",
-                        dbType + " database for " + db.getEntityName() + " data", null));
+                  dbType + " database for " + db.getEntityName() + " data", null));
 
                 String serviceId = findServiceForClass(db.getRepositoryClass());
                 if (serviceId == null) {
@@ -487,16 +487,16 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 }
                 if (serviceId != null) {
                     addRelationship(new CalmRelationship(
-                            serviceId + "-to-" + nodeId,
-                            new CalmRelationshipType(
-                                    null,
-                                    new CalmRelationshipType.Connects(
-                                            new CalmNodeInterface(serviceId, null),
-                                            new CalmNodeInterface(nodeId, null)
-                                    ),
-                                    null
-                            ),
-                            "JDBC"
+                      serviceId + "-to-" + nodeId,
+                      new CalmRelationshipType(
+                        null,
+                        new CalmRelationshipType.Connects(
+                          new CalmNodeInterface(serviceId, null),
+                          new CalmNodeInterface(nodeId, null)
+                        ),
+                        null
+                      ),
+                      "JDBC"
                     ));
                 }
             }
@@ -517,7 +517,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 }
 
                 addNode(new CalmNode(nodeId, "service", ext.getTargetService(),
-                        "External " + ext.getClientType() + " service", null));
+                  "External " + ext.getClientType() + " service", null));
 
                 String callerServiceId = findServiceForClass(ext.getClientClass());
                 if (callerServiceId == null) {
@@ -526,16 +526,16 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (callerServiceId != null) {
                     String protocol = ext.getProtocol() != null ? ext.getProtocol() : "HTTPS";
                     addRelationship(new CalmRelationship(
-                            callerServiceId + "-to-" + nodeId,
-                            new CalmRelationshipType(
-                                    null,
-                                    new CalmRelationshipType.Connects(
-                                            new CalmNodeInterface(callerServiceId, null),
-                                            new CalmNodeInterface(nodeId, null)
-                                    ),
-                                    null
-                            ),
-                            protocol
+                      callerServiceId + "-to-" + nodeId,
+                      new CalmRelationshipType(
+                        null,
+                        new CalmRelationshipType.Connects(
+                          new CalmNodeInterface(callerServiceId, null),
+                          new CalmNodeInterface(nodeId, null)
+                        ),
+                        null
+                      ),
+                      protocol
                     ));
                 }
             }
@@ -548,7 +548,7 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (!destinationToNodeId.containsKey(msg.getDestination())) {
                     destinationToNodeId.put(msg.getDestination(), nodeId);
                     addNode(new CalmNode(nodeId, "network", msg.getDestination(),
-                            msg.getMessagingType() + " " + ("consumer".equals(msg.getRole()) ? "topic/queue" : "destination"), null));
+                      msg.getMessagingType() + " " + ("consumer".equals(msg.getRole()) ? "topic/queue" : "destination"), null));
                 }
 
                 // Track messaging class to node ID for relationship resolution
@@ -566,29 +566,29 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
 
                     if ("producer".equals(msg.getRole())) {
                         addRelationship(new CalmRelationship(
-                                serviceId + "-publishes-to-" + msgNodeId,
-                                new CalmRelationshipType(
-                                        null,
-                                        new CalmRelationshipType.Connects(
-                                                new CalmNodeInterface(serviceId, null),
-                                                new CalmNodeInterface(msgNodeId, null)
-                                        ),
-                                        null
-                                ),
-                                protocol
+                          serviceId + "-publishes-to-" + msgNodeId,
+                          new CalmRelationshipType(
+                            null,
+                            new CalmRelationshipType.Connects(
+                              new CalmNodeInterface(serviceId, null),
+                              new CalmNodeInterface(msgNodeId, null)
+                            ),
+                            null
+                          ),
+                          protocol
                         ));
                     } else {
                         addRelationship(new CalmRelationship(
-                                msgNodeId + "-consumed-by-" + serviceId,
-                                new CalmRelationshipType(
-                                        null,
-                                        new CalmRelationshipType.Connects(
-                                                new CalmNodeInterface(msgNodeId, null),
-                                                new CalmNodeInterface(serviceId, null)
-                                        ),
-                                        null
-                                ),
-                                protocol
+                          msgNodeId + "-consumed-by-" + serviceId,
+                          new CalmRelationshipType(
+                            null,
+                            new CalmRelationshipType.Connects(
+                              new CalmNodeInterface(msgNodeId, null),
+                              new CalmNodeInterface(serviceId, null)
+                            ),
+                            null
+                          ),
+                          protocol
                         ));
                     }
                 }
@@ -615,13 +615,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
 
                         if (fromNodeId != null && toNodeId != null) {
                             addRelationship(new CalmRelationship(
-                                    fromNodeId + "-calls-" + toNodeId,
-                                    new CalmRelationshipType(
-                                            null,
-                                            null,
-                                            new CalmRelationshipType.Interacts(fromNodeId, singletonList(toNodeId))
-                                    ),
-                                    null
+                              fromNodeId + "-calls-" + toNodeId,
+                              new CalmRelationshipType(
+                                null,
+                                null,
+                                new CalmRelationshipType.Interacts(fromNodeId, singletonList(toNodeId))
+                              ),
+                              null
                             ));
                         }
                     }
@@ -639,13 +639,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                             String relationshipKey = callerEntityId + "->" + toClass;
                             if (seenMethodRelationships.add(relationshipKey)) {
                                 addRelationship(new CalmRelationship(
-                                        fromNodeId + "-uses-" + dataNodeId,
-                                        new CalmRelationshipType(
-                                                null,
-                                                null,
-                                                new CalmRelationshipType.Interacts(fromNodeId, singletonList(dataNodeId))
-                                        ),
-                                        null
+                                  fromNodeId + "-uses-" + dataNodeId,
+                                  new CalmRelationshipType(
+                                    null,
+                                    null,
+                                    new CalmRelationshipType.Interacts(fromNodeId, singletonList(dataNodeId))
+                                  ),
+                                  null
                                 ));
                             }
                         }
@@ -696,10 +696,10 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             // Check if this class looks like a data class (DTO, entity, record, etc.)
             String simpleName = className.substring(className.lastIndexOf('.') + 1);
             return simpleName.endsWith("DTO") || simpleName.endsWith("Entity") ||
-                   simpleName.endsWith("Request") || simpleName.endsWith("Response") ||
-                   simpleName.endsWith("Model") || simpleName.endsWith("Record") ||
-                   // Also check if it's in our data assets
-                   dataAssets.stream().anyMatch(da -> da.getClassName().equals(className));
+              simpleName.endsWith("Request") || simpleName.endsWith("Response") ||
+              simpleName.endsWith("Model") || simpleName.endsWith("Record") ||
+              // Also check if it's in our data assets
+              dataAssets.stream().anyMatch(da -> da.getClassName().equals(className));
         }
 
         private boolean hasDataAssetNode(String nodeId) {
@@ -711,13 +711,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 return;
             }
             addRelationship(new CalmRelationship(
-                    systemNodeId + "-composed-of-services",
-                    new CalmRelationshipType(
-                            new CalmRelationshipType.ComposedOf(systemNodeId, new ArrayList<>(serviceNodeIds)),
-                            null,
-                            null
-                    ),
-                    null
+              systemNodeId + "-composed-of-services",
+              new CalmRelationshipType(
+                new CalmRelationshipType.ComposedOf(systemNodeId, new ArrayList<>(serviceNodeIds)),
+                null,
+                null
+              ),
+              null
             ));
         }
 
@@ -731,11 +731,11 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
             }
             String basePackage = getBasePackage(className);
             return serviceClassToId.entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .filter(e -> getBasePackage(e.getKey()).equals(basePackage))
-                    .map(Map.Entry::getValue)
-                    .findFirst()
-                    .orElse(null);
+              .sorted(Map.Entry.comparingByKey())
+              .filter(e -> getBasePackage(e.getKey()).equals(basePackage))
+              .map(Map.Entry::getValue)
+              .findFirst()
+              .orElse(null);
         }
 
         private String getBasePackage(String fqcn) {
@@ -763,9 +763,9 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
                 if (referencedIds.contains(entry.getKey())) {
                     DataAssets.Row asset = entry.getValue();
                     String description = asset.getDescription() != null ? asset.getDescription() :
-                            asset.getAssetType() + " " + asset.getSimpleName();
+                      asset.getAssetType() + " " + asset.getSimpleName();
                     allNodes.add(new CalmNode(entry.getKey(), "data-asset", asset.getSimpleName(),
-                            description, null));
+                      description, null));
                 }
             }
 
@@ -805,13 +805,13 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
      */
     static ProjectMetadata.Row rootProject(List<ProjectMetadata.Row> projects, List<ServiceEndpoints.Row> endpoints) {
         return projects.stream()
-                .min(Comparator
-                        .comparingInt((ProjectMetadata.Row p) -> depth(p.getSourcePath()))
-                        .thenComparing(p -> -ownedEndpoints(p, endpoints))
-                        .thenComparing(GenerateCalmArchitecture::buildToolRank)
-                        .thenComparing(p -> -(p.getModuleCount() == null ? 0 : p.getModuleCount()))
-                        .thenComparing(p -> p.getSourcePath() == null ? "" : p.getSourcePath()))
-                .orElseThrow(IllegalArgumentException::new);
+          .min(Comparator
+            .comparingInt((ProjectMetadata.Row p) -> depth(p.getSourcePath()))
+            .thenComparing(p -> -ownedEndpoints(p, endpoints))
+            .thenComparing(GenerateCalmArchitecture::buildToolRank)
+            .thenComparing(p -> -(p.getModuleCount() == null ? 0 : p.getModuleCount()))
+            .thenComparing(p -> p.getSourcePath() == null ? "" : p.getSourcePath()))
+          .orElseThrow(IllegalArgumentException::new);
     }
 
     private static long ownedEndpoints(ProjectMetadata.Row project, List<ServiceEndpoints.Row> endpoints) {
@@ -820,14 +820,14 @@ public class GenerateCalmArchitecture extends ScanningRecipe<GenerateCalmArchite
         String dir = slash < 0 ? "" : buildFile.substring(0, slash + 1);
         String language = languageOfBuildFile(buildFile.substring(slash + 1));
         return endpoints.stream()
-                .filter(e -> e != null && e.getSourcePath() != null)
-                .filter(e -> {
-                    String path = e.getSourcePath().replace('\\', '/');
-                    String endpointLanguage = languageOfSource(path);
-                    // a build file or source file of a kind not listed owns nothing
-                    return path.startsWith(dir) && !language.isEmpty() && language.equals(endpointLanguage);
-                })
-                .count();
+          .filter(e -> e != null && e.getSourcePath() != null)
+          .filter(e -> {
+              String path = e.getSourcePath().replace('\\', '/');
+              String endpointLanguage = languageOfSource(path);
+              // a build file or source file of a kind not listed owns nothing
+              return path.startsWith(dir) && !language.isEmpty() && language.equals(endpointLanguage);
+          })
+          .count();
     }
 
     private static int buildToolRank(ProjectMetadata.Row project) {

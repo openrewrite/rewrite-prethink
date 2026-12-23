@@ -25,37 +25,37 @@ public class ServiceComponents extends DataTable<ServiceComponents.Row> {
 
     public ServiceComponents(Recipe recipe) {
         super(recipe, "Service components",
-                "Service layer components (@Service, @Component, @Named) in the application.");
+          "Service layer components (@Service, @Component, @Named) in the application.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Entity ID",
-                description = "Unique identifier for this service component (format: service:{className}).")
+          description = "Unique identifier for this service component (format: service:{className}).")
         String entityId;
 
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the service component.")
+          description = "The path to the source file containing the service component.")
         String sourcePath;
 
         @Column(displayName = "Class name",
-                description = "The fully qualified name of the service component class.")
+          description = "The fully qualified name of the service component class.")
         String className;
 
         @Column(displayName = "Simple name",
-                description = "The simple class name without package.")
+          description = "The simple class name without package.")
         String simpleName;
 
         @Column(displayName = "Component type",
-                description = "The type of component annotation (Service, Component, Repository, Named).")
+          description = "The type of component annotation (Service, Component, Repository, Named).")
         String componentType;
 
         @Column(displayName = "Framework",
-                description = "The framework providing the annotation (Spring, Jakarta CDI, etc.).")
+          description = "The framework providing the annotation (Spring, Jakarta CDI, etc.).")
         String framework;
 
         @Column(displayName = "Description",
-                description = "Description from class-level documentation if available.")
+          description = "Description from class-level documentation if available.")
         @Nullable
         String description;
     }

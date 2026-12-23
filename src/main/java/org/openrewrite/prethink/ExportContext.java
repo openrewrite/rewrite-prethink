@@ -67,23 +67,23 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
     private static final int PROVISION_HEADROOM_PAGES = 2;
 
     @Option(displayName = "Display name",
-            description = "The display name for this context, shown in agent configurations.",
-            example = "Test Coverage")
+      description = "The display name for this context, shown in agent configurations.",
+      example = "Test Coverage")
     String displayName;
 
     @Option(displayName = "Short description",
-            description = "A brief description of what context this provides to the model.",
-            example = "Maps test methods to implementation methods they verify")
+      description = "A brief description of what context this provides to the model.",
+      example = "Maps test methods to implementation methods they verify")
     String shortDescription;
 
     @Option(displayName = "Long description",
-            description = "A detailed description of the context and how to use it.",
-            example = "This context maps each test method to the implementation methods it calls...")
+      description = "A detailed description of the context and how to use it.",
+      example = "This context maps each test method to the implementation methods it calls...")
     String longDescription;
 
     @Option(displayName = "Data tables to export",
-            description = "Fully qualified class names of DataTables to export to CSV.",
-            example = "org.openrewrite.prethink.table.TestMapping")
+      description = "Fully qualified class names of DataTables to export to CSV.",
+      example = "org.openrewrite.prethink.table.TestMapping")
     List<String> dataTables;
 
     /**
@@ -99,7 +99,7 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
     }
 
     ExportContext(String displayName, String shortDescription, String longDescription,
-                  List<String> dataTables, @Nullable Long maxBytesPerFile) {
+      List<String> dataTables, @Nullable Long maxBytesPerFile) {
         this.displayName = displayName;
         this.shortDescription = shortDescription;
         this.longDescription = longDescription;
@@ -113,8 +113,8 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
     }
 
     String description = "Export DataTables to CSV files in `.moderne/context/` along with a markdown " +
-            "description file. The markdown file describes the context and includes schema " +
-            "information for each data table.";
+      "description file. The markdown file describes the context and includes schema " +
+      "information for each data table.";
 
     @Override
     public boolean causesAnotherCycle() {
@@ -210,11 +210,11 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
                     filenames.add(filename);
                 }
                 exportedTables.add(new DataTableInfo(
-                        representative.getDisplayName(),
-                        representative.getDescription(),
-                        filenames,
-                        table.omittedRows,
-                        getColumnInfo(representative)
+                  representative.getDisplayName(),
+                  representative.getDescription(),
+                  filenames,
+                  table.omittedRows,
+                  getColumnInfo(representative)
                 ));
             }
             acc.markdown = exportedTables.isEmpty() ? null : generateMarkdown(exportedTables);
@@ -234,11 +234,11 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
      */
     @SuppressWarnings("unchecked")
     private RenderedTable renderPages(DataTableStore store, DataTable<?> representative,
-                                      List<DataTable<?>> instances, int maxPages) {
+      List<DataTable<?>> instances, int maxPages) {
         List<Field> columnFields = getColumnFields(representative.getType());
         String[] headers = columnFields.stream()
-                .map(f -> f.getAnnotation(Column.class).displayName())
-                .toArray(String[]::new);
+          .map(f -> f.getAnnotation(Column.class).displayName())
+          .toArray(String[]::new);
         long budget = maxBytesPerFile == null ? DEFAULT_MAX_BYTES_PER_FILE : maxBytesPerFile;
 
         List<String> pages = new ArrayList<>();
@@ -414,9 +414,9 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
                     continue;
                 }
                 contextFiles.add(PlainText.builder()
-                        .text(headers)
-                        .sourcePath(filePath)
-                        .build());
+                  .text(headers)
+                  .sourcePath(filePath)
+                  .build());
             }
         }
 
@@ -425,9 +425,9 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
         Path mdPath = CONTEXT_DIR.resolve(toKebabCase(displayName) + ".md");
         if (anyTableResolvable && !acc.getExistingContextPaths().contains(mdPath)) {
             contextFiles.add(PlainText.builder()
-                    .text("# " + displayName + "\n")
-                    .sourcePath(mdPath)
-                    .build());
+              .text("# " + displayName + "\n")
+              .sourcePath(mdPath)
+              .build());
         }
 
         return contextFiles;
@@ -519,7 +519,7 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
             return 0;
         }
         return saturated ? existingOverflow * 2 + PROVISION_HEADROOM_PAGES :
-                         existingOverflow + PROVISION_HEADROOM_PAGES;
+          existingOverflow + PROVISION_HEADROOM_PAGES;
     }
 
     /**
@@ -650,14 +650,14 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
                 }
                 sb.append("\n\n");
                 sb.append("_Split across ").append(table.filenames.size())
-                        .append(" files; read them together (e.g. `")
-                        .append(pageGlob(table.filenames.get(0))).append("`)._\n\n");
+                  .append(" files; read them together (e.g. `")
+                  .append(pageGlob(table.filenames.get(0))).append("`)._\n\n");
             }
 
             if (table.omittedRows > 0) {
                 sb.append("> ").append(table.omittedRows)
-                        .append(" additional row(s) were omitted because the table exceeded the per-file size ")
-                        .append("budget; re-run to expand into more files.\n\n");
+                  .append(" additional row(s) were omitted because the table exceeded the per-file size ")
+                  .append("budget; re-run to expand into more files.\n\n");
             }
 
             sb.append(table.description).append("\n\n");
@@ -737,8 +737,8 @@ public class ExportContext extends ScanningRecipe<ExportContext.Accumulator> {
             CsvWriter writer = new CsvWriter(stringWriter, new CsvWriterSettings());
 
             String[] headers = columnFields.stream()
-                    .map(f -> f.getAnnotation(Column.class).displayName())
-                    .toArray(String[]::new);
+              .map(f -> f.getAnnotation(Column.class).displayName())
+              .toArray(String[]::new);
             writer.writeHeaders(headers);
             writer.close();
 
