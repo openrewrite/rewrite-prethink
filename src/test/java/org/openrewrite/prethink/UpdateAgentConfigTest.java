@@ -629,9 +629,9 @@ class UpdateAgentConfigTest implements RewriteTest {
         // The section is committed with the repository, so a commit in it would change on every run
         // and could never equal HEAD. Staleness is judged from the history of .moderne/context instead.
         String[] sections = new String[2];
-        for (int i = 0; i < 2; i++) {
-            int run = i;
-            GitProvenance git = new GitProvenance(Tree.randomId(), "https://github.com/acme/app", "main",
+        for (var i = 0; i < 2; i++) {
+            var run = i;
+            var git = new GitProvenance(Tree.randomId(), "https://github.com/acme/app", "main",
               (run == 0 ? "0123456789abcdef" : "fedcba9876543210").repeat(2) + "01234567", null, null, null);
             rewriteRun(
               text(
@@ -667,7 +667,7 @@ class UpdateAgentConfigTest implements RewriteTest {
     @Test
     void rerunningOnItsOwnOutputChangesNothing() {
         String[] generated = new String[1];
-        String context = """
+        var context = """
           # Test Coverage
 
           ## Maps test methods to implementation methods they verify
