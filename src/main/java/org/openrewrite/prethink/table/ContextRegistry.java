@@ -27,21 +27,21 @@ public class ContextRegistry extends DataTable<ContextRegistry.Row> {
 
     public ContextRegistry(Recipe recipe) {
         super(recipe, "Context registry",
-                "Registry of available context files for coding agents.");
+          "Registry of available context files for coding agents.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Display name",
-                description = "The display name of the context.")
+          description = "The display name of the context.")
         String displayName;
 
         @Column(displayName = "Short description",
-                description = "A brief description of what context this provides.")
+          description = "A brief description of what context this provides.")
         String shortDescription;
 
         @Column(displayName = "Context file",
-                description = "Path to the markdown file describing this context.")
+          description = "Path to the markdown file describing this context.")
         String contextFile;
     }
 }

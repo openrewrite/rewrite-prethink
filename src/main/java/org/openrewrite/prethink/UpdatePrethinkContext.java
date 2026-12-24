@@ -41,58 +41,58 @@ import java.util.List;
 public class UpdatePrethinkContext extends Recipe {
 
     @Option(displayName = "Target config files",
-            description = "Which agent config files to update, creating any that do not exist yet. " +
-                    "If not specified, updates all found files, creating `CLAUDE.md` when none exist.",
-            required = false,
-            example = "CLAUDE.md")
+      description = "Which agent config files to update, creating any that do not exist yet. " +
+        "If not specified, updates all found files, creating `CLAUDE.md` when none exist.",
+      required = false,
+      example = "CLAUDE.md")
     @Nullable
     List<String> targetConfigFiles;
 
     @Option(displayName = "Template",
-            description = "The template used to generate the context section. The `{{CONTEXT_TABLE}}` placeholder is " +
-                          "replaced with the generated context table. If not specified, a bundled default template is used.",
-            required = false,
-            example = "## Available Context\n\n{{CONTEXT_TABLE}}")
+      description = "The template used to generate the context section. The `{{CONTEXT_TABLE}}` placeholder is " +
+        "replaced with the generated context table. If not specified, a bundled default template is used.",
+      required = false,
+      example = "## Available Context\n\n{{CONTEXT_TABLE}}")
     @Nullable
     String template;
 
     String displayName = "Update Prethink context";
 
     String description = "Generate FINOS CALM architecture diagram and update agent configuration files. " +
-            "This recipe expects CALM-related data tables (ServiceEndpoints, DatabaseConnections, " +
-            "ExternalServiceCalls, MessagingConnections, etc.) to be populated by other recipes in a composite.";
+      "This recipe expects CALM-related data tables (ServiceEndpoints, DatabaseConnections, " +
+      "ExternalServiceCalls, MessagingConnections, etc.) to be populated by other recipes in a composite.";
 
     @Override
     public void buildRecipeList(RecipeList recipes) {
         recipes
-                // Generate CALM architecture JSON from discovered components
-                .recipe(new GenerateCalmArchitecture())
+          // Generate CALM architecture JSON from discovered components
+          .recipe(new GenerateCalmArchitecture())
 
-                // Export CALM architecture context
-                .recipe(new ExportContext(
-                        "Architecture",
-                        "FINOS CALM architecture diagram",
-                        "FINOS CALM (Common Architecture Language Model) architecture diagram showing " +
-                        "services, databases, external integrations, and messaging connections. Use this " +
-                        "to understand the high-level system architecture and component relationships.",
-                        Arrays.asList(
-                                ServiceEndpoints.class.getName(),
-                                DatabaseConnections.class.getName(),
-                                ExternalServiceCalls.class.getName(),
-                                MessagingConnections.class.getName(),
-                                ServerConfiguration.class.getName(),
-                                DataAssets.class.getName(),
-                                ProjectMetadata.class.getName(),
-                                SecurityConfiguration.class.getName(),
-                                DeploymentArtifacts.class.getName()
-                        )
-                ))
+          // Export CALM architecture context
+          .recipe(new ExportContext(
+            "Architecture",
+            "FINOS CALM architecture diagram",
+            "FINOS CALM (Common Architecture Language Model) architecture diagram showing " +
+              "services, databases, external integrations, and messaging connections. Use this " +
+              "to understand the high-level system architecture and component relationships.",
+            Arrays.asList(
+              ServiceEndpoints.class.getName(),
+              DatabaseConnections.class.getName(),
+              ExternalServiceCalls.class.getName(),
+              MessagingConnections.class.getName(),
+              ServerConfiguration.class.getName(),
+              DataAssets.class.getName(),
+              ProjectMetadata.class.getName(),
+              SecurityConfiguration.class.getName(),
+              DeploymentArtifacts.class.getName()
+            )
+          ))
 
-                // Update agent config files
-                .recipe(new UpdateAgentConfig(targetConfigFiles, template))
+          // Update agent config files
+          .recipe(new UpdateAgentConfig(targetConfigFiles, template))
 
-                // Allow committing context files and collapse them in pull request diffs
-                .recipe(new UpdateGitignore())
-                .recipe(new UpdateGitattributes());
+          // Allow committing context files and collapse them in pull request diffs
+          .recipe(new UpdateGitignore())
+          .recipe(new UpdateGitattributes());
     }
 }

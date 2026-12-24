@@ -42,17 +42,17 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
     private static final String CONTEXT_ENTRY = ".moderne/context/** linguist-generated";
 
     private static final Pattern EXISTING_ENTRY = Pattern.compile(
-            "^[ \\t]*/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t](?:[^\\n]*[ \\t])?[-!]?linguist-generated(?:=\\S*)?(?=\\s|$)",
-            Pattern.MULTILINE
+      "^[ \\t]*/?\\.moderne/(?:\\*\\*|context/\\*{1,2})[ \\t](?:[^\\n]*[ \\t])?[-!]?linguist-generated(?:=\\S*)?(?=\\s|$)",
+      Pattern.MULTILINE
     );
 
     String displayName = "Update .gitattributes for Prethink context";
 
     String description = "Marks `.moderne/context/` as `linguist-generated` in `.gitattributes`, so GitHub " +
-            "collapses changes to the generated context files in pull request diffs and excludes them from " +
-            "language statistics. Only acts when context files exist in `.moderne/context/`, creating " +
-            "`.gitattributes` if it does not exist yet. Leaves any existing `linguist-generated` setting " +
-            "for `.moderne/context/` in place, including an opt-out.";
+      "collapses changes to the generated context files in pull request diffs and excludes them from " +
+      "language statistics. Only acts when context files exist in `.moderne/context/`, creating " +
+      "`.gitattributes` if it does not exist yet. Leaves any existing `linguist-generated` setting " +
+      "for `.moderne/context/` in place, including an opt-out.";
 
     @Data
     public static class Accumulator {
@@ -88,11 +88,11 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
             return emptyList();
         }
         return singletonList(PlainText.builder()
-                .id(Tree.randomId())
-                .sourcePath(GITATTRIBUTES_PATH)
-                .markers(Markers.EMPTY)
-                .text(CONTEXT_ENTRY + "\n")
-                .build());
+          .id(Tree.randomId())
+          .sourcePath(GITATTRIBUTES_PATH)
+          .markers(Markers.EMPTY)
+          .text(CONTEXT_ENTRY + "\n")
+          .build());
     }
 
     @Override
@@ -120,7 +120,7 @@ public class UpdateGitattributes extends ScanningRecipe<UpdateGitattributes.Accu
         }
         String newline = content.contains("\r\n") ? "\r\n" : "\n";
         return content.endsWith("\n") ?
-                content + newline + CONTEXT_ENTRY + newline :
-                content + newline + newline + CONTEXT_ENTRY;
+          content + newline + CONTEXT_ENTRY + newline :
+          content + newline + newline + CONTEXT_ENTRY;
     }
 }

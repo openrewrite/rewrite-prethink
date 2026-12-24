@@ -313,13 +313,13 @@ class GenerateCalmArchitectureTest implements RewriteTest {
             spec -> spec
               .path(".moderne/context/calm-architecture.json")
               .after(content -> assertThat(content)
-                  // Service node exists
-                  .contains("order-controller")
-                  // Database node exists
-                  .contains("order-db")
-                  // Connects relationship was created via sibling package matching
-                  .contains("order-controller-to-order-db")
-                  .contains("\"connects\"").actual())
+                // Service node exists
+                .contains("order-controller")
+                // Database node exists
+                .contains("order-db")
+                // Connects relationship was created via sibling package matching
+                .contains("order-controller-to-order-db")
+                .contains("\"connects\"").actual())
           )
         );
     }

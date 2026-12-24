@@ -34,5 +34,6 @@ public class CalmRelationship {
     @JsonProperty("relationship-type")
     CalmRelationshipType relationshipType;
 
-    @Nullable String protocol;
+    @Nullable
+    String protocol;
 }

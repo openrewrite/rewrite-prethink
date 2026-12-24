@@ -25,42 +25,42 @@ public class TestMapping extends DataTable<TestMapping.Row> {
 
     public TestMapping(Recipe recipe) {
         super(recipe, "Test mapping",
-                "Mapping of test methods to the implementation methods they test.");
+          "Mapping of test methods to the implementation methods they test.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Test source path",
-                description = "The path to the test source file.")
+          description = "The path to the test source file.")
         String testSourcePath;
 
         @Column(displayName = "Test class",
-                description = "The fully qualified name of the test class.")
+          description = "The fully qualified name of the test class.")
         String testClass;
 
         @Column(displayName = "Test method",
-                description = "The signature of the test method.")
+          description = "The signature of the test method.")
         String testMethod;
 
         @Column(displayName = "Implementation source path",
-                description = "The path to the implementation source file being tested.")
+          description = "The path to the implementation source file being tested.")
         String implementationSourcePath;
 
         @Column(displayName = "Implementation class",
-                description = "The fully qualified name of the implementation class being tested.")
+          description = "The fully qualified name of the implementation class being tested.")
         String implementationClass;
 
         @Column(displayName = "Implementation method",
-                description = "The signature of the implementation method being tested.")
+          description = "The signature of the implementation method being tested.")
         String implementationMethod;
 
         @Column(displayName = "Test summary",
-                description = "AI-generated summary of what the test is verifying.")
+          description = "AI-generated summary of what the test is verifying.")
         @Nullable
         String testSummary;
 
         @Column(displayName = "Test checksum",
-                description = "Hash of the test method code for cache invalidation.")
+          description = "Hash of the test method code for cache invalidation.")
         @Nullable
         String testChecksum;
     }

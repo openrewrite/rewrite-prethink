@@ -25,49 +25,49 @@ public class ProjectMetadata extends DataTable<ProjectMetadata.Row> {
 
     public ProjectMetadata(Recipe recipe) {
         super(recipe, "Project metadata",
-                "Project-level identity and structure for each build module. Includes Maven GAV " +
-                "coordinates, display name, description, parent project lineage, and submodule count. " +
-                "Use this to understand what the project is, how it relates to parent projects, and " +
-                "whether it is a multi-module aggregator.");
+          "Project-level identity and structure for each build module. Includes Maven GAV " +
+            "coordinates, display name, description, parent project lineage, and submodule count. " +
+            "Use this to understand what the project is, how it relates to parent projects, and " +
+            "whether it is a multi-module aggregator.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the build file (pom.xml or build.gradle).")
+          description = "The path to the build file (pom.xml or build.gradle).")
         String sourcePath;
 
         @Column(displayName = "Artifact ID",
-                description = "The project's artifact ID (Maven) or project name (Gradle).")
+          description = "The project's artifact ID (Maven) or project name (Gradle).")
         String artifactId;
 
         @Column(displayName = "Group ID",
-                description = "The project's group ID.")
+          description = "The project's group ID.")
         @Nullable
         String groupId;
 
         @Column(displayName = "Name",
-                description = "The project's display name.")
+          description = "The project's display name.")
         @Nullable
         String name;
 
         @Column(displayName = "Description",
-                description = "The project's description.")
+          description = "The project's description.")
         @Nullable
         String description;
 
         @Column(displayName = "Version",
-                description = "The project's version.")
+          description = "The project's version.")
         @Nullable
         String version;
 
         @Column(displayName = "Parent project",
-                description = "The parent project coordinates (e.g., groupId:artifactId:version for Maven).")
+          description = "The parent project coordinates (e.g., groupId:artifactId:version for Maven).")
         @Nullable
         String parentProject;
 
         @Column(displayName = "Module count",
-                description = "The number of declared submodules for aggregator projects.")
+          description = "The number of declared submodules for aggregator projects.")
         @Nullable
         Integer moduleCount;
     }

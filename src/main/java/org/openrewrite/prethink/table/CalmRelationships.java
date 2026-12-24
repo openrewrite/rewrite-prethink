@@ -29,40 +29,40 @@ public class CalmRelationships extends DataTable<CalmRelationships.Row> {
 
     public CalmRelationships(Recipe recipe) {
         super(recipe, "CALM relationships",
-                "Method call graph for discovering relationships between architectural entities. " +
-                "Records all method calls within the repository with entity markers for graph traversal.");
+          "Method call graph for discovering relationships between architectural entities. " +
+            "Records all method calls within the repository with entity markers for graph traversal.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "From class",
-                description = "Fully qualified name of the calling class (enables hash lookup).")
+          description = "Fully qualified name of the calling class (enables hash lookup).")
         String fromClass;
 
         @Column(displayName = "From method signature",
-                description = "Full signature of the calling method.")
+          description = "Full signature of the calling method.")
         String fromMethodSignature;
 
         @Column(displayName = "To class",
-                description = "Fully qualified name of the called class (enables hash lookup).")
+          description = "Fully qualified name of the called class (enables hash lookup).")
         String toClass;
 
         @Column(displayName = "To method signature",
-                description = "Full signature of the called method.")
+          description = "Full signature of the called method.")
         String toMethodSignature;
 
         @Column(displayName = "Caller entity ID",
-                description = "Entity ID if the calling class is a known entity, null otherwise.")
+          description = "Entity ID if the calling class is a known entity, null otherwise.")
         @Nullable
         String callerEntityId;
 
         @Column(displayName = "Called entity ID",
-                description = "Entity ID if the called class is a known entity, null otherwise.")
+          description = "Entity ID if the called class is a known entity, null otherwise.")
         @Nullable
         String calledEntityId;
 
         @Column(displayName = "Source path",
-                description = "The source file where the method call was found.")
+          description = "The source file where the method call was found.")
         String sourcePath;
     }
 }

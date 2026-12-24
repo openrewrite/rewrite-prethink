@@ -48,9 +48,9 @@ public final class Prethink {
     static boolean isContextCsvWithData(SourceFile sourceFile) {
         Path path = sourceFile.getSourcePath();
         return path.startsWith(CONTEXT_DIR) &&
-               path.toString().endsWith(".csv") &&
-               sourceFile instanceof PlainText &&
-               hasDataRows(((PlainText) sourceFile).getText());
+          path.toString().endsWith(".csv") &&
+          sourceFile instanceof PlainText &&
+          hasDataRows(((PlainText) sourceFile).getText());
     }
 
     static boolean hasDataRows(String text) {

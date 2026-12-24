@@ -25,39 +25,39 @@ public class DatabaseConnections extends DataTable<DatabaseConnections.Row> {
 
     public DatabaseConnections(Recipe recipe) {
         super(recipe, "Database connections",
-                "Database connections and data access patterns in the application.");
+          "Database connections and data access patterns in the application.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Entity ID",
-                description = "Unique identifier for this database entity (format: repository:{className} or entity:{className}).")
+          description = "Unique identifier for this database entity (format: repository:{className} or entity:{className}).")
         String entityId;
 
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the database access.")
+          description = "The path to the source file containing the database access.")
         String sourcePath;
 
         @Column(displayName = "Entity/Table name",
-                description = "The name of the entity or table being accessed.")
+          description = "The name of the entity or table being accessed.")
         String entityName;
 
         @Column(displayName = "Entity class",
-                description = "The fully qualified name of the entity class (if applicable).")
+          description = "The fully qualified name of the entity class (if applicable).")
         @Nullable
         String entityClass;
 
         @Column(displayName = "Repository class",
-                description = "The fully qualified name of the repository or DAO class (if applicable).")
+          description = "The fully qualified name of the repository or DAO class (if applicable).")
         @Nullable
         String repositoryClass;
 
         @Column(displayName = "Connection type",
-                description = "The type of database connection (JPA, JDBC, Spring Data, MyBatis).")
+          description = "The type of database connection (JPA, JDBC, Spring Data, MyBatis).")
         String connectionType;
 
         @Column(displayName = "Database type",
-                description = "The type of database if detectable (PostgreSQL, MySQL, MongoDB, etc.).")
+          description = "The type of database if detectable (PostgreSQL, MySQL, MongoDB, etc.).")
         @Nullable
         String databaseType;
     }

@@ -25,42 +25,42 @@ public class MessagingConnections extends DataTable<MessagingConnections.Row> {
 
     public MessagingConnections(Recipe recipe) {
         super(recipe, "Messaging connections",
-                "Message queue producers and consumers in the application.");
+          "Message queue producers and consumers in the application.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Entity ID",
-                description = "Unique identifier for this messaging entity (format: messaging:{className}#{methodName}:{role}).")
+          description = "Unique identifier for this messaging entity (format: messaging:{className}#{methodName}:{role}).")
         String entityId;
 
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the messaging component.")
+          description = "The path to the source file containing the messaging component.")
         String sourcePath;
 
         @Column(displayName = "Class name",
-                description = "The fully qualified name of the class containing the listener/producer.")
+          description = "The fully qualified name of the class containing the listener/producer.")
         String className;
 
         @Column(displayName = "Method name",
-                description = "The name of the method that handles or sends messages.")
+          description = "The name of the method that handles or sends messages.")
         @Nullable
         String methodName;
 
         @Column(displayName = "Destination",
-                description = "The topic or queue name.")
+          description = "The topic or queue name.")
         String destination;
 
         @Column(displayName = "Role",
-                description = "Whether this is a producer, consumer, or both.")
+          description = "Whether this is a producer, consumer, or both.")
         String role;
 
         @Column(displayName = "Messaging type",
-                description = "The messaging system (Kafka, RabbitMQ, JMS, etc.).")
+          description = "The messaging system (Kafka, RabbitMQ, JMS, etc.).")
         String messagingType;
 
         @Column(displayName = "Method signature",
-                description = "The full method signature for linking to method descriptions.")
+          description = "The full method signature for linking to method descriptions.")
         @Nullable
         String methodSignature;
     }

@@ -25,48 +25,48 @@ public class ClassDescriptions extends DataTable<ClassDescriptions.Row> {
 
     public ClassDescriptions(Recipe recipe) {
         super(recipe, "Class descriptions",
-                "AI-generated descriptions of classes in the codebase.");
+          "AI-generated descriptions of classes in the codebase.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the class.")
+          description = "The path to the source file containing the class.")
         String sourcePath;
 
         @Column(displayName = "Class name",
-                description = "The fully qualified name of the class.")
+          description = "The fully qualified name of the class.")
         String className;
 
         @Column(displayName = "Checksum",
-                description = "SHA-256 checksum of the class source text for incremental updates.")
+          description = "SHA-256 checksum of the class source text for incremental updates.")
         String checksum;
 
         @Column(displayName = "Description",
-                description = "AI-generated description of what the class does.")
+          description = "AI-generated description of what the class does.")
         String description;
 
         @Column(displayName = "Responsibility",
-                description = "The primary responsibility or purpose of the class (2-3 words).")
+          description = "The primary responsibility or purpose of the class (2-3 words).")
         String responsibility;
 
         @Column(displayName = "Pattern 1",
-                description = "First architectural pattern used by this class.")
+          description = "First architectural pattern used by this class.")
         @Nullable
         String pattern1;
 
         @Column(displayName = "Pattern 2",
-                description = "Second architectural pattern used by this class.")
+          description = "Second architectural pattern used by this class.")
         @Nullable
         String pattern2;
 
         @Column(displayName = "Pattern 3",
-                description = "Third architectural pattern used by this class.")
+          description = "Third architectural pattern used by this class.")
         @Nullable
         String pattern3;
 
         @Column(displayName = "Inference time (ms)",
-                description = "Time taken to generate the description in milliseconds.")
+          description = "Time taken to generate the description in milliseconds.")
         long inferenceTimeMs;
     }
 }

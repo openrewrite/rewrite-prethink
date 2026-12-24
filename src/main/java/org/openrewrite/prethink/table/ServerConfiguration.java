@@ -25,30 +25,30 @@ public class ServerConfiguration extends DataTable<ServerConfiguration.Row> {
 
     public ServerConfiguration(Recipe recipe) {
         super(recipe, "Server configuration",
-                "Server configuration properties extracted from application.properties/yml.");
+          "Server configuration properties extracted from application.properties/yml.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the configuration file.")
+          description = "The path to the configuration file.")
         String sourcePath;
 
         @Column(displayName = "Server port",
-                description = "The server port (default: 8080).")
+          description = "The server port (default: 8080).")
         int port;
 
         @Column(displayName = "SSL enabled",
-                description = "Whether SSL/TLS is enabled.")
+          description = "Whether SSL/TLS is enabled.")
         boolean sslEnabled;
 
         @Column(displayName = "Context path",
-                description = "The servlet context path.")
+          description = "The servlet context path.")
         @Nullable
         String contextPath;
 
         @Column(displayName = "Protocol",
-                description = "The protocol (HTTP or HTTPS) based on SSL configuration.")
+          description = "The protocol (HTTP or HTTPS) based on SSL configuration.")
         String protocol;
     }
 }

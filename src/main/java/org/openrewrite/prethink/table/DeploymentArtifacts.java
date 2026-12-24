@@ -25,31 +25,31 @@ public class DeploymentArtifacts extends DataTable<DeploymentArtifacts.Row> {
 
     public DeploymentArtifacts(Recipe recipe) {
         super(recipe, "Deployment artifacts",
-                "Deployment configuration files (Dockerfile, Kubernetes manifests, docker-compose).");
+          "Deployment configuration files (Dockerfile, Kubernetes manifests, docker-compose).");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Source path",
-                description = "The path to the deployment artifact file.")
+          description = "The path to the deployment artifact file.")
         String sourcePath;
 
         @Column(displayName = "Artifact type",
-                description = "The type of deployment artifact (Dockerfile, Kubernetes, docker-compose).")
+          description = "The type of deployment artifact (Dockerfile, Kubernetes, docker-compose).")
         String artifactType;
 
         @Column(displayName = "Container image",
-                description = "The base container image if detected.")
+          description = "The base container image if detected.")
         @Nullable
         String containerImage;
 
         @Column(displayName = "Exposed port",
-                description = "Port exposed by the container.")
+          description = "Port exposed by the container.")
         @Nullable
         Integer exposedPort;
 
         @Column(displayName = "Description",
-                description = "Description of the deployment artifact.")
+          description = "Description of the deployment artifact.")
         @Nullable
         String description;
     }

@@ -30,11 +30,14 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CalmRelationshipType {
     @JsonProperty("composed-of")
-    @Nullable ComposedOf composedOf;
+    @Nullable
+    ComposedOf composedOf;
 
-    @Nullable Connects connects;
+    @Nullable
+    Connects connects;
 
-    @Nullable Interacts interacts;
+    @Nullable
+    Interacts interacts;
 
     @Value
     public static class ComposedOf {

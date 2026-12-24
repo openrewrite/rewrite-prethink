@@ -57,8 +57,8 @@ public class UpdateGitignore extends ScanningRecipe<AtomicBoolean> {
     // Pattern to match .moderne/ or .moderne on its own line (not .moderne/*)
     // Captures everything up to and including the line ending
     private static final Pattern MODERNE_DIR_PATTERN = Pattern.compile(
-            "^\\.moderne/?[ \\t]*\\r?\\n",
-            Pattern.MULTILINE
+      "^\\.moderne/?[ \\t]*\\r?\\n",
+      Pattern.MULTILINE
     );
 
     // The entries we want in the gitignore
@@ -68,9 +68,9 @@ public class UpdateGitignore extends ScanningRecipe<AtomicBoolean> {
     String displayName = "Update .gitignore for Prethink context";
 
     String description = "Updates .gitignore to allow committing the `.moderne/context/` directory while " +
-            "ignoring other files in `.moderne/`. Only modifies .gitignore when context files exist " +
-            "in `.moderne/context/`. Transforms `.moderne/` into `.moderne/*` " +
-            "with an exception for `!.moderne/context/`.";
+      "ignoring other files in `.moderne/`. Only modifies .gitignore when context files exist " +
+      "in `.moderne/context/`. Transforms `.moderne/` into `.moderne/*` " +
+      "with an exception for `!.moderne/context/`.";
 
     @Override
     public AtomicBoolean getInitialValue(ExecutionContext ctx) {
@@ -83,7 +83,7 @@ public class UpdateGitignore extends ScanningRecipe<AtomicBoolean> {
             @Override
             public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
                 if (tree instanceof SourceFile && !contextFilesExist.get() &&
-                    Prethink.isContextCsvWithData((SourceFile) tree)) {
+                  Prethink.isContextCsvWithData((SourceFile) tree)) {
                     contextFilesExist.set(true);
                 }
                 return tree;

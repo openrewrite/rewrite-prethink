@@ -25,51 +25,51 @@ public class ServiceEndpoints extends DataTable<ServiceEndpoints.Row> {
 
     public ServiceEndpoints(Recipe recipe) {
         super(recipe, "Service endpoints",
-                "REST/HTTP endpoints exposed by the application.");
+          "REST/HTTP endpoints exposed by the application.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Entity ID",
-                description = "Unique identifier for this endpoint entity (format: endpoint:{className}#{methodSignature}).")
+          description = "Unique identifier for this endpoint entity (format: endpoint:{className}#{methodSignature}).")
         String entityId;
 
         @Column(displayName = "Source path",
-                description = "The path to the source file containing the endpoint.")
+          description = "The path to the source file containing the endpoint.")
         String sourcePath;
 
         @Column(displayName = "Service class",
-                description = "The fully qualified name of the controller or resource class.")
+          description = "The fully qualified name of the controller or resource class.")
         String serviceClass;
 
         @Column(displayName = "Method name",
-                description = "The name of the endpoint method.")
+          description = "The name of the endpoint method.")
         String methodName;
 
         @Column(displayName = "HTTP method",
-                description = "The HTTP method (GET, POST, PUT, DELETE, PATCH, etc.).")
+          description = "The HTTP method (GET, POST, PUT, DELETE, PATCH, etc.).")
         String httpMethod;
 
         @Column(displayName = "Path",
-                description = "The URL path pattern for the endpoint.")
+          description = "The URL path pattern for the endpoint.")
         String path;
 
         @Column(displayName = "Produces",
-                description = "Content types the endpoint produces (e.g., application/json).")
+          description = "Content types the endpoint produces (e.g., application/json).")
         @Nullable
         String produces;
 
         @Column(displayName = "Consumes",
-                description = "Content types the endpoint consumes (e.g., application/json).")
+          description = "Content types the endpoint consumes (e.g., application/json).")
         @Nullable
         String consumes;
 
         @Column(displayName = "Framework",
-                description = "The web framework used (Spring, JAX-RS, Micronaut, Quarkus).")
+          description = "The web framework used (Spring, JAX-RS, Micronaut, Quarkus).")
         String framework;
 
         @Column(displayName = "Method signature",
-                description = "The full method signature for linking to method descriptions.")
+          description = "The full method signature for linking to method descriptions.")
         @Nullable
         String methodSignature;
     }

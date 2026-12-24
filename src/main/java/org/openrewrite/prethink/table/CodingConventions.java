@@ -25,31 +25,31 @@ public class CodingConventions extends DataTable<CodingConventions.Row> {
 
     public CodingConventions(Recipe recipe) {
         super(recipe, "Coding conventions",
-                "Coding conventions and patterns detected in the codebase.");
+          "Coding conventions and patterns detected in the codebase.");
     }
 
     @Value
     public static class Row {
         @Column(displayName = "Convention type",
-                description = "The type of convention (naming, comments, imports, formatting).")
+          description = "The type of convention (naming, comments, imports, formatting).")
         String conventionType;
 
         @Column(displayName = "Pattern",
-                description = "Description of the detected pattern.")
+          description = "Description of the detected pattern.")
         String pattern;
 
         @Column(displayName = "Example",
-                description = "An example from the codebase.")
+          description = "An example from the codebase.")
         @Nullable
         String example;
 
         @Column(displayName = "Frequency",
-                description = "How often this pattern occurs.")
+          description = "How often this pattern occurs.")
         @Nullable
         String frequency;
 
         @Column(displayName = "Scope",
-                description = "Where this convention applies (project-wide, package, class).")
+          description = "Where this convention applies (project-wide, package, class).")
         @Nullable
         String scope;
     }
