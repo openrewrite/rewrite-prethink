@@ -176,7 +176,7 @@ class UpdateGitattributesTest implements RewriteTest {
             rewriteRun(
               text(
                 """
-                    .moderne/context/** linguist-generated
+                  .moderne/context/** linguist-generated
                   """,
                 spec -> spec.path(".gitattributes")
               ),

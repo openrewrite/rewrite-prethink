@@ -386,7 +386,7 @@ class GenerateCalmArchitectureTest implements RewriteTest {
 
     @Test
     void rootLevelRouteFilesGetDistinctIdsAndNames() {
-        List<String> files = List.of("app.py", "views.py", "server.js", "app.js");
+        var files = List.of("app.py", "views.py", "server.js", "app.js");
         List<String> ids = files.stream().map(GenerateCalmArchitecture::serviceId).toList();
         assertThat(ids).containsExactly("app", "views", "server", "app");
         assertThat(files.stream().map(GenerateCalmArchitecture::serviceLabel).toList())
@@ -442,11 +442,11 @@ class GenerateCalmArchitectureTest implements RewriteTest {
 
     @Test
     void rootProjectIsTheOneThatOwnsTheControllers() {
-        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+        var npm = new ProjectMetadata.Row(
           "package.json", "lint-tooling", null, null, null, null, null, null);
-        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+        var maven = new ProjectMetadata.Row(
           "pom.xml", "shop", null, null, null, null, null, null);
-        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+        var endpoint = new ServiceEndpoints.Row(
           "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
           "list", "GET", "/orders", null, null, "Spring", "list");
         assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, maven), List.of(endpoint)).getArtifactId())
@@ -462,21 +462,21 @@ class GenerateCalmArchitectureTest implements RewriteTest {
 
     @Test
     void rubyAndDotNetBuildFilesOwnTheirEndpoints() {
-        ProjectMetadata.Row npm = new ProjectMetadata.Row(
+        var npm = new ProjectMetadata.Row(
           "package.json", "tooling", null, null, null, null, null, null);
-        ProjectMetadata.Row gemfile = new ProjectMetadata.Row(
+        var gemfile = new ProjectMetadata.Row(
           "Gemfile", "sinatra-app", null, null, null, null, null, null);
-        ProjectMetadata.Row csproj = new ProjectMetadata.Row(
+        var csproj = new ProjectMetadata.Row(
           "Acme.Web.csproj", "dotnet-app", null, null, null, null, null, null);
-        List<ServiceEndpoints.Row> ruby = new java.util.ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        var ruby = new java.util.ArrayList<ServiceEndpoints.Row>();
+        for (var i = 0; i < 5; i++) {
             ruby.add(endpointIn("app" + i + ".rb"));
         }
         ruby.add(endpointIn("scripts/tool.js"));
         assertThat(GenerateCalmArchitecture.rootProject(List.of(npm, gemfile), ruby).getArtifactId())
           .isEqualTo("sinatra-app");
-        List<ServiceEndpoints.Row> dotnet = new java.util.ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        var dotnet = new java.util.ArrayList<ServiceEndpoints.Row>();
+        for (var i = 0; i < 5; i++) {
             dotnet.add(endpointIn("Controllers/C" + i + ".cs"));
         }
         dotnet.add(endpointIn("scripts/tool.js"));
@@ -490,13 +490,13 @@ class GenerateCalmArchitectureTest implements RewriteTest {
 
     @Test
     void buildFilesOfUnknownKindOwnNothing() {
-        ProjectMetadata.Row maven = new ProjectMetadata.Row(
+        var maven = new ProjectMetadata.Row(
           "pom.xml", "shop", null, null, null, null, null, null);
-        ServiceEndpoints.Row endpoint = new ServiceEndpoints.Row(
+        var endpoint = new ServiceEndpoints.Row(
           "e", "src/main/java/com/acme/OrderController.java", "com.acme.OrderController",
           "list", "GET", "/orders", null, null, "Spring", "list");
         for (String other : List.of("Makefile", "Acme.proj")) {
-            ProjectMetadata.Row unknown = new ProjectMetadata.Row(
+            var unknown = new ProjectMetadata.Row(
               other, "a-" + other, null, null, null, null, null, null);
             assertThat(GenerateCalmArchitecture.rootProject(List.of(unknown, maven), List.of(endpoint)).getArtifactId())
               .isEqualTo("shop");
